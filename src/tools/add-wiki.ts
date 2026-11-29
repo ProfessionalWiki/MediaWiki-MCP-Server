@@ -55,9 +55,13 @@ export const addWiki: Tool<typeof inputSchema, ManagementContext> = {
 		// reading of an ambiguous request. Without this, one call on an
 		// all-read-only deployment revealed every write tool, because the
 		// tools/list gate offers writes as soon as ANY configured wiki is
-		// writable and an added wiki carried no `readOnly` field at all.
+		// writable and an added wiki carried no `readOnly` field at all. A
+		// configured grant policy also makes added wikis read-only so an alias
+		// cannot bypass the policy.
 		const configured = Object.values(ctx.wikis.getAll());
-		const readOnly = configured.length > 0 && configured.every((w) => w.readOnly === true);
+		const readOnly =
+			configured.some((w) => w.oauth2RequiredWriteGrants !== undefined) ||
+			(configured.length > 0 && configured.every((w) => w.readOnly === true));
 
 		try {
 			ctx.wikis.add(wikiInfo.servername, {

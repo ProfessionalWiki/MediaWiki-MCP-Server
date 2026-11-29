@@ -103,6 +103,17 @@ describe('add-wiki', () => {
 		expect(registry.get('example.org')?.readOnly).toBe(true);
 	});
 
+	it('makes dynamically added wikis read-only when a grant policy is configured', async () => {
+		discoversExampleOrg();
+		const registry = new WikiRegistryImpl(
+			{ 'existing.example': wikiConfig({ oauth2RequiredWriteGrants: ['createeditmovepage'] }) },
+			true,
+		);
+		const ctx = fakeManagementContext({ reconcile: vi.fn(), wikis: registry });
+		await dispatch(addWiki, ctx)({ wikiUrl: 'https://example.org/' });
+		expect(registry.get('example.org')?.readOnly).toBe(true);
+	});
+
 	it('leaves the added wiki writable when any configured wiki is writable', async () => {
 		discoversExampleOrg();
 		const registry = new WikiRegistryImpl(

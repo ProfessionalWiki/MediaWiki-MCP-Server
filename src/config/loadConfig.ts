@@ -73,6 +73,8 @@ export interface WikiConfig {
 	 * RFC 8252).
 	 */
 	oauth2CallbackPort?: number | null;
+	/** Required MediaWiki OAuth grants for each stdio OAuth wiki write. */
+	oauth2RequiredWriteGrants?: string[];
 	/**
 	 * If the wiki always requires auth to access.
 	 * $wgGroupPermissions['*']['read'] = false; in MediaWiki
@@ -341,6 +343,18 @@ function resolveWiki(raw: unknown, wikiKey: string, env: NodeJS.ProcessEnv): Wik
 	}
 	if (resolved.readOnly !== undefined && typeof resolved.readOnly !== 'boolean') {
 		throw new Error(`Config error: wikis.${wikiKey}.readOnly must be a boolean`);
+	}
+	if (
+		resolved.oauth2RequiredWriteGrants !== undefined &&
+		(!Array.isArray(resolved.oauth2RequiredWriteGrants) ||
+			resolved.oauth2RequiredWriteGrants.length === 0 ||
+			!resolved.oauth2RequiredWriteGrants.every(
+				(value: unknown) => typeof value === 'string' && value.trim() !== '',
+			))
+	) {
+		throw new Error(
+			`Config error: wikis.${wikiKey}.oauth2RequiredWriteGrants must be a non-empty array of grants`,
+		);
 	}
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- post-JSON.parse boundary; ajv-validated WikiConfig parsing is a separate follow-up
 	return resolved as unknown as WikiConfig;

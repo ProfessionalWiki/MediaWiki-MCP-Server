@@ -181,6 +181,27 @@ describe('parseConfig', () => {
 		});
 	});
 
+	describe('OAuth write grants', () => {
+		it('preserves configured grants', () => {
+			const config = parse({
+				defaultWiki: 'w',
+				wikis: { w: { ...baseWiki, oauth2RequiredWriteGrants: ['createeditmovepage'] } },
+			});
+			expect(config.wikis.w.oauth2RequiredWriteGrants).toEqual(['createeditmovepage']);
+		});
+		it.each([null, [], [''], ['edit', 1], 'edit'])(
+			'rejects invalid grant configuration',
+			(grants) => {
+				expect(() =>
+					parse({
+						defaultWiki: 'w',
+						wikis: { w: { ...baseWiki, oauth2RequiredWriteGrants: grants } },
+					}),
+				).toThrow('oauth2RequiredWriteGrants must be a non-empty array of grants');
+			},
+		);
+	});
+
 	describe('bot', () => {
 		it.each([true, false])('preserves bot: %s through the loader', (bot) => {
 			const config = parse({ defaultWiki: 'w', wikis: { w: { ...baseWiki, token: null, bot } } });

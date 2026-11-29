@@ -18,6 +18,7 @@ import { structuredResult } from '../results/response.ts';
 import { checkWikiCapability, isWriteTool } from './wikiCapability.ts';
 import { monotonicNow } from './clock.ts';
 import { usesOAuthSignIn } from './authShape.ts';
+import { verifyWriteGrants } from '../auth/writeGrants.ts';
 
 // The budget can expire before a write is submitted or after it is in flight,
 // and the server cannot tell which. A caller that replays an append assuming it
@@ -53,11 +54,25 @@ export function dispatch<TSchema extends ZodRawShape, TCtx extends SharedContext
 			if (guardError) {
 				return guardError;
 			}
+			if (config.readOnly === true && isWriteTool(tool)) {
+				return ctx.format.permissionDenied(`Wiki "${key}" is configured read-only.`);
+			}
 		}
 		const wiki = resolved;
 		const callCtx = contextFor<TCtx>(ctx, wiki);
 
 		const body = async (): Promise<CallToolResult> => {
+			const requiredGrants = wiki?.config.oauth2RequiredWriteGrants;
+			if (
+				wiki !== undefined &&
+				isWriteTool(tool) &&
+				requiredGrants !== undefined &&
+				(ctx.auth.stdioSignIn === null || !usesOAuthSignIn(wiki.config))
+			) {
+				return ctx.format.permissionDenied(
+					'OAuth write-grant verification requires stdio OAuth sign-in.',
+				);
+			}
 			// Only a wiki-scoped tool acts on the wiki it resolves, so only it needs
 			// that wiki's token. The rest work on server-local state or anonymous
 			// probes, and must stay reachable while that wiki's sign-in is broken.
@@ -75,6 +90,13 @@ export function dispatch<TSchema extends ZodRawShape, TCtx extends SharedContext
 				} catch (err: unknown) {
 					const message = errorMessage(err);
 					return ctx.format.error('authentication', `OAuth login required: ${message}`);
+				}
+				if (isWriteTool(tool) && requiredGrants !== undefined) {
+					try {
+						await verifyWriteGrants(config.server, config.scriptpath, token, requiredGrants);
+					} catch {
+						return ctx.format.permissionDenied('OAuth write grants could not be verified.');
+					}
 				}
 				// withRequestFields (not withRequestContext) so the request's signal
 				// survives into the token-scoped run.
