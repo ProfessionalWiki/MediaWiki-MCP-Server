@@ -163,7 +163,7 @@ The `upload-file` tool reads local files from the server's filesystem. Uploads a
 
 Enable uploads by setting one or both of:
 
-- **`MCP_UPLOAD_DIRS` env var** — colon-separated list of absolute paths. Example: `MCP_UPLOAD_DIRS=/home/user/uploads:/var/lib/wiki-uploads`.
+- **`MCP_UPLOAD_DIRS` env var** — list of absolute paths separated by `:` on Linux/macOS or `;` on Windows. Examples: `/home/user/uploads:/var/lib/wiki-uploads` or `C:\uploads;D:\wiki-uploads`.
 - **`uploadDirs` in `config.json`** — array of absolute paths at the top level:
 
 ```json

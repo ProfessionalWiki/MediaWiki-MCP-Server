@@ -297,7 +297,7 @@ function resolveUploadDirs(
 	const envRaw = env.MCP_UPLOAD_DIRS;
 	const fromEnv: string[] = [];
 	if (envRaw) {
-		for (const entry of envRaw.split(':')) {
+		for (const entry of envRaw.split(path.delimiter)) {
 			if (entry === '') {
 				continue;
 			}

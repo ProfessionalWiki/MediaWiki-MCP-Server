@@ -5,6 +5,7 @@ vi.mock('node:fs/promises', () => ({
 }));
 
 import { realpath } from 'node:fs/promises';
+import * as path from 'node:path';
 import { UploadDirsImpl } from '../../src/wikis/uploadDirs.ts';
 
 function resolveIn(dirs: string[], filepath: string): Promise<string> {
@@ -49,9 +50,11 @@ describe('UploadDirsImpl.resolve', () => {
 	});
 
 	it('accepts and returns the canonical path for a file inside an allowed dir', async () => {
-		vi.mocked(realpath).mockResolvedValueOnce('/home/user/uploads/cat.jpg');
-		const resolved = await resolveIn(['/home/user/uploads'], '/home/user/uploads/cat.jpg');
-		expect(resolved).toBe('/home/user/uploads/cat.jpg');
+		const dir = path.resolve('fixtures', 'uploads');
+		const file = path.join(dir, 'cat.jpg');
+		vi.mocked(realpath).mockResolvedValueOnce(file);
+		const resolved = await resolveIn([dir], file);
+		expect(resolved).toBe(file);
 	});
 
 	it('rejects when a symlink resolves outside the allowlist', async () => {
@@ -82,11 +85,10 @@ describe('UploadDirsImpl.resolve', () => {
 	});
 
 	it('accepts when the file is under any of several allowlist entries', async () => {
-		vi.mocked(realpath).mockResolvedValueOnce('/var/lib/photos/b.jpg');
-		const resolved = await resolveIn(
-			['/home/user/uploads', '/var/lib/photos'],
-			'/var/lib/photos/b.jpg',
-		);
-		expect(resolved).toBe('/var/lib/photos/b.jpg');
+		const dirs = [path.resolve('fixtures', 'uploads'), path.resolve('fixtures', 'photos')];
+		const file = path.join(dirs[1], 'b.jpg');
+		vi.mocked(realpath).mockResolvedValueOnce(file);
+		const resolved = await resolveIn(dirs, file);
+		expect(resolved).toBe(file);
 	});
 });

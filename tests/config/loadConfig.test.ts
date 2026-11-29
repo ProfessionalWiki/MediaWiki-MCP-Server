@@ -78,7 +78,9 @@ describe('loadConfigFromFile', () => {
 		vi.stubEnv('CONFIG', missing);
 
 		expect(loadConfigFromFile()).toEqual(defaultConfig);
-		expect(stderrOutput()).toContain(missing);
+		expect(JSON.parse(stderrOutput())).toMatchObject({
+			message: expect.stringContaining(missing),
+		});
 		expect(stderrOutput()).toContain('does not exist');
 	});
 
@@ -406,22 +408,24 @@ describe('parseConfig', () => {
 			expect(config.uploadDirs).toEqual(['/var/lib/uploads', '/tmp/incoming']);
 		});
 
-		it('parses MCP_UPLOAD_DIRS env var with colon separator', () => {
+		it('parses MCP_UPLOAD_DIRS with the platform path separator', () => {
+			const dirs = [path.resolve('a'), path.resolve('b')];
 			const config = parse(
 				{ defaultWiki: 'w', wikis: { w: baseWiki } },
-				{ MCP_UPLOAD_DIRS: '/a:/b' },
+				{ MCP_UPLOAD_DIRS: dirs.join(path.delimiter) },
 			);
 
-			expect(config.uploadDirs).toEqual(['/a', '/b']);
+			expect(config.uploadDirs).toEqual(dirs);
 		});
 
 		it('unions config.json and env-var sources, dedup after canonicalisation', () => {
+			const [a, b, c] = ['a', 'b', 'c'].map((dir) => path.resolve(dir));
 			const config = parse(
-				{ defaultWiki: 'w', wikis: { w: baseWiki }, uploadDirs: ['/b', '/c'] },
-				{ MCP_UPLOAD_DIRS: '/a:/b' },
+				{ defaultWiki: 'w', wikis: { w: baseWiki }, uploadDirs: [b, c] },
+				{ MCP_UPLOAD_DIRS: [a, b].join(path.delimiter) },
 			);
 
-			expect(config.uploadDirs).toEqual(['/a', '/b', '/c']);
+			expect(config.uploadDirs).toEqual([a, b, c]);
 		});
 
 		it('treats empty MCP_UPLOAD_DIRS as unset', () => {
@@ -444,8 +448,20 @@ describe('parseConfig', () => {
 
 		it('throws when MCP_UPLOAD_DIRS contains a relative entry', () => {
 			expect(() =>
-				parse({ defaultWiki: 'w', wikis: { w: baseWiki } }, { MCP_UPLOAD_DIRS: '/ok:relative' }),
+				parse(
+					{ defaultWiki: 'w', wikis: { w: baseWiki } },
+					{ MCP_UPLOAD_DIRS: [path.resolve('ok'), 'relative'].join(path.delimiter) },
+				),
 			).toThrow(/must be absolute/);
+		});
+
+		it.skipIf(process.platform !== 'win32')('accepts multiple Windows drive paths', () => {
+			const dirs = ['C:\\uploads', 'D:\\wiki-uploads'];
+			const config = parse(
+				{ defaultWiki: 'w', wikis: { w: baseWiki } },
+				{ MCP_UPLOAD_DIRS: dirs.join(';') },
+			);
+			expect(config.uploadDirs).toEqual(dirs);
 		});
 
 		it('throws when an entry cannot be canonicalised', () => {
