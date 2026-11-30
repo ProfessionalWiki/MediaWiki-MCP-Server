@@ -48,6 +48,16 @@ Log output from the MediaWiki client library, relocated here so it cannot corrup
 
 `text` is one line of library output, passed through unaltered, so it is neither JSON nor redacted — a login line carries the configured username.
 
+### Refused sign-ins
+
+When hosted sign-in refuses a client because its callback URL or host is not allowed, it logs one line per refused value, naming the variable to add it to:
+
+```json
+{"ts":"...","level":"warning","event":"oauth_client_refused","variable":"MCP_OAUTH_ALLOWED_REDIRECTS","value":"https://client.example/oauth/callback"}
+```
+
+Anyone can cause this line; see [Allowing more clients](deployment.md#allowing-more-clients) before adding a value. At most ten such lines are logged a minute, and the rest are dropped.
+
 ### Health vs readiness
 
 - **`GET /health`** — liveness. Returns `200 { "status": "ok" }` whenever the process is responsive. Wire this into your orchestrator's restart policy.

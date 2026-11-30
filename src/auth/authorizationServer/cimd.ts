@@ -192,7 +192,10 @@ export function cimdTtlMs(cacheControl: string | null): number {
 	return Math.min(Math.max(ms, CIMD_TTL_MIN_MS), CIMD_TTL_MAX_MS);
 }
 
-export type CimdResolveResult = { ok: true; client: ClientRecord } | { ok: false; reason: string };
+export type CimdResolveResult =
+	| { ok: true; client: ClientRecord }
+	// `untrustedHost` is set when the host allowlist refused the client_id.
+	| { ok: false; reason: string; untrustedHost?: string };
 
 // Deep-copies the mutable fields of a ClientRecord so a caller mutating the
 // returned record in place cannot corrupt the resolver's cached copy.
@@ -232,7 +235,11 @@ export class CimdResolver {
 			return { ok: false, reason: e instanceof Error ? e.message : 'invalid client_id URL' };
 		}
 		if (!this.isHostAllowed(url.host)) {
-			return { ok: false, reason: `client_id host is not a trusted CIMD host: ${url.host}` };
+			return {
+				ok: false,
+				reason: `client_id host is not a trusted CIMD host: ${url.host}`,
+				untrustedHost: url.host,
+			};
 		}
 		const cached = this.cache.get(clientId);
 		if (cached && cached.expiresAt > this.now()) {
