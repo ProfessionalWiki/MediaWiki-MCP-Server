@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+	canBeListedExactly,
 	isAllowedRedirect,
 	parseRedirectAllowlist,
 	buildRedirectPolicy,
@@ -58,6 +59,21 @@ describe('parseRedirectAllowlist', () => {
 	])('rejects %s', (_name, raw) => {
 		expect(() => parseRedirectAllowlist(raw)).toThrow(RedirectAllowlistError);
 	});
+});
+
+describe('canBeListedExactly', () => {
+	it.each([['https://client.example/cb'], ['cursor://anysphere.cursor-mcp/oauth/callback']])(
+		'accepts %s',
+		(uri) => expect(canBeListedExactly(uri)).toBe(true),
+	);
+
+	it.each([
+		['a host-less custom scheme', 'com.example.app:/oauth2redirect'],
+		['a comma', 'https://client.example/cb,https://other.example/cb'],
+		['a trailing wildcard', 'https://client.example/oauth/*'],
+		['surrounding whitespace', ' https://client.example/cb'],
+		['no scheme', 'client.example/cb'],
+	])('refuses a URI with %s', (_name, uri) => expect(canBeListedExactly(uri)).toBe(false));
 });
 
 describe('buildRedirectPolicy', () => {

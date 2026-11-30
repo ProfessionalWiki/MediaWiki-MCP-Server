@@ -134,6 +134,17 @@ export function parseRedirectAllowlist(raw: string | undefined): RedirectAllowli
 		.map(parseEntry);
 }
 
+// Whether listing exactly this string in MCP_OAUTH_ALLOWED_REDIRECTS would admit it.
+export function canBeListedExactly(uri: string): boolean {
+	let entries: RedirectAllowlist;
+	try {
+		entries = parseRedirectAllowlist(uri);
+	} catch {
+		return false;
+	}
+	return entries.length === 1 && entries[0].kind === 'exact' && entries[0].uri === uri;
+}
+
 function parseEntry(item: string): AllowlistEntry {
 	if (item.endsWith('/*')) {
 		// Strip the '*', keep the trailing slash. Load-bearing: it makes the
