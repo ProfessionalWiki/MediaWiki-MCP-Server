@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Added
 
-- When hosted sign-in refuses a client's callback URL or host, the server logs an `oauth_client_refused` warning naming the value to allow and the variable to add it to, at most ten a minute. See [Refused sign-ins](docs/operations.md#refused-sign-ins).
+- When hosted sign-in refuses a client's callback URL or metadata-document host, the server logs an `oauth_client_refused` warning naming the refused value and the variable to add it to. See [Refused sign-ins](docs/operations.md#refused-sign-ins).
 
 ### Changed
 
