@@ -1102,14 +1102,16 @@ describe('hosted OAuth proxy — refused clients are logged for the operator', (
 			.filter((line) => line.event === 'oauth_client_refused');
 	}
 
-	it('logs the callback of a client whose registration is refused', async () => {
+	it('logs each callback of a client whose registration is refused', async () => {
 		const pc = proxyConfig('https://wiki.example');
 		const { app } = buildApp(makeDeps('https://wiki.example', new InMemoryProxyStore(), pc));
 
 		await request(app)
 			.post('/mcp/register')
 			.set('Content-Type', 'application/json')
-			.send({ redirect_uris: ['https://client.example/oauth/callback'] });
+			.send({
+				redirect_uris: ['https://client.example/oauth/callback', 'https://client.example/other'],
+			});
 
 		expect(loggedRefusals()).toEqual([
 			expect.objectContaining({
@@ -1117,6 +1119,7 @@ describe('hosted OAuth proxy — refused clients are logged for the operator', (
 				value: 'https://client.example/oauth/callback',
 				variable: 'MCP_OAUTH_ALLOWED_REDIRECTS',
 			}),
+			expect.objectContaining({ value: 'https://client.example/other' }),
 		]);
 	});
 
@@ -1126,7 +1129,7 @@ describe('hosted OAuth proxy — refused clients are logged for the operator', (
 
 		await request(app).get('/mcp/authorize').query({
 			response_type: 'code',
-			client_id: 'https://client.example/oauth/metadata.json',
+			client_id: 'https://client.example:8443/oauth/metadata.json',
 			code_challenge: 'abc123',
 			code_challenge_method: 'S256',
 			redirect_uri: 'https://client.example/oauth/callback',
@@ -1137,7 +1140,7 @@ describe('hosted OAuth proxy — refused clients are logged for the operator', (
 		expect(loggedRefusals()).toEqual([
 			expect.objectContaining({
 				level: 'warning',
-				value: 'client.example',
+				value: 'client.example:8443',
 				variable: 'MCP_OAUTH_CIMD_ALLOWED_HOSTS',
 			}),
 		]);
