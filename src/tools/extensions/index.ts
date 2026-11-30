@@ -6,7 +6,7 @@ import { neowikiPack } from './neowiki/index.ts';
 import { wikibasePack } from './wikibase/index.ts';
 
 export type { ExtensionPack } from './types.ts';
-import type { WikiInspection } from '../../wikis/wikiProbe.ts';
+import type { WikiInspection, WikiProbe } from '../../wikis/wikiProbe.ts';
 import type { ErrorCategory, ExtensionErrorVocabulary } from '../../errors/classifyError.ts';
 import { coreErrorCodes } from '../../errors/classifyError.ts';
 
@@ -77,7 +77,7 @@ export function packToolRefusal(
 	identity: WikiInspection,
 	wikiKey: string,
 ): string | undefined {
-	if (!pack.extensionNames.some((name) => identity.extensions.has(name))) {
+	if (!hasExtension(pack, identity)) {
 		const extension = pack.extensionNames[0];
 		const reason = identity.reachable
 			? `The ${extension} extension is not installed on wiki "${wikiKey}".`
@@ -89,6 +89,24 @@ export function packToolRefusal(
 		return gate.refusal(wikiKey);
 	}
 	return undefined;
+}
+
+function hasExtension(pack: ExtensionPack, identity: WikiInspection): boolean {
+	return pack.extensionNames.some((name) => identity.extensions.has(name));
+}
+
+/** The instructions of the packs whose extension some of these wikis has. */
+export async function packInstructions(
+	packs: readonly ExtensionPack[],
+	wikiKeys: readonly string[],
+	wikiProbe: WikiProbe,
+): Promise<string[]> {
+	const identities = await Promise.all(wikiKeys.map((key) => wikiProbe.inspect(key)));
+	return packs.flatMap((pack) =>
+		pack.instructions !== undefined && identities.some((identity) => hasExtension(pack, identity))
+			? [pack.instructions]
+			: [],
+	);
 }
 
 export const extensionPacks: readonly ExtensionPack[] = [

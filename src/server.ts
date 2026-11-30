@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { allTools, registerAllTools } from './tools/index.ts';
 import { registerAllResources } from './resources/index.ts';
 import { reconcileTools } from './runtime/reconcile.ts';
-import { extensionPacks } from './tools/extensions/index.ts';
+import { extensionPacks, packInstructions } from './tools/extensions/index.ts';
 import type { SharedContext } from './runtime/context.ts';
 
 // https://github.com/nodejs/node/issues/51347#issuecomment-2111337854
@@ -50,6 +50,13 @@ export const createServer = async (
 	ctx: SharedContext,
 	options: CreateServerOptions = {},
 ): Promise<McpServer> => {
+	// The SDK takes instructions only at construction, so this reads the
+	// extensions ahead of the gating pass, from the same cached probe.
+	const instructions = [
+		SERVER_INSTRUCTIONS,
+		...(await packInstructions(extensionPacks, Object.keys(ctx.wikis.getAll()), ctx.wikiProbe)),
+	].join('\n\n');
+
 	const server = new McpServer(
 		{
 			name: SERVER_NAME,
@@ -66,7 +73,7 @@ export const createServer = async (
 					listChanged: true,
 				},
 			},
-			instructions: SERVER_INSTRUCTIONS,
+			instructions,
 			cacheHints: {
 				'tools/list': CACHE_HINT,
 				'resources/list': CACHE_HINT,

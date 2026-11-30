@@ -85,6 +85,8 @@ A pack whose tools need a capability the extension list alone does not reveal �
 
 A pack whose extension adds error codes to the action API declares them as `errorCodes` (and `errorCodePrefixes` for a family the extension numbers per case), mapped to the category a caller should read them as. A tool that reaches the wiki through mwn never catches its own error — mwn throws and the dispatcher classifies — so the codes have to reach one central classifier; declaring them on the pack keeps the vocabulary with the code that produces it, so removing the pack removes its codes. `extensionErrorVocabulary` merges them and fails startup on a code two packs both claim or one MediaWiki already defines. A pack with its own transport, such as NeoWiki's REST client or `wikibase-query`'s SPARQL one, classifies its failures itself and throws them as a `ClassifiedError`, which the dispatcher reports like any other; its handlers do not catch them.
 
+A pack whose extension changes what a core tool's result leaves out declares that as `instructions`: NeoWiki's says a page's Statements can state a fact that the wikitext from `get-page` also states. Server instructions carry the paragraph while some configured wiki has the extension. Core tools carry nothing specific to an extension, in their descriptions or their results, not even through a hook that does not name it.
+
 Reconcile picks up the new pack automatically — no edits to `src/runtime/reconcile.ts`. README.md and CHANGELOG.md still need updating per the policy in "Adding or changing tools".
 
 ## Adding or changing environment variables

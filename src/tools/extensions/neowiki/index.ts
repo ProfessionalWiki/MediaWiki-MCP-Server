@@ -24,6 +24,8 @@ import { neowikiMintSubjectIds } from './neowiki-mint-subject-ids.ts';
 export const neowikiPack: ExtensionPack = {
 	id: 'neowiki',
 	extensionNames: ['NeoWiki'],
+	instructions:
+		'On a wiki with NeoWiki, a page can hold NeoWiki Subjects, whose Statements the page shows apart from its wikitext, such as in an infobox. A Statement and the wikitext can state the same fact, and get-page and update-page cover only the wikitext. To change a fact on such a page, read its Subjects with `neowiki-get-page-subjects`, and where a Statement states the fact, change it with `neowiki-set-statement` as well as any wikitext that states it.',
 	tools: [
 		neowikiListSchemas,
 		neowikiGetSchema,

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Changed
+
+- When a configured wiki has NeoWiki, the server's instructions say that a page's subjects can state a fact its wikitext also states, that `update-page` changes only the wikitext, and which tools read and change the statements, so that a model correcting such a fact changes the statement too.
+
 ## [0.22.0] - 2026-11-26
 
 ### Breaking changes
