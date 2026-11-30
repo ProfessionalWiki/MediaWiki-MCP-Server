@@ -38,6 +38,12 @@ export interface ExtensionPack {
 	// oxlint-disable-next-line typescript/no-explicit-any
 	readonly tools: readonly Tool<any>[];
 
+	/** A paragraph the server's instructions carry while some configured wiki has
+	 *  the extension, for guidance no one tool's description is read in time to
+	 *  give. A client receives instructions once, on connecting, so a wiki added
+	 *  later does not change them. */
+	readonly instructions?: string;
+
 	/** Extra gate on some of the tools above, conjoined with the extension gate
 	 *  per wiki: the tools are offered while some ONE configured wiki both has
 	 *  the extension and satisfies the gate, and the pack refuses a call to any

@@ -5,6 +5,8 @@ import { createServer } from '../src/server.ts';
 import { fakeContext } from './helpers/fakeContext.ts';
 import { fakeAuthPolicy } from './helpers/fakeAuthPolicy.ts';
 import type { SharedContext } from '../src/runtime/context.ts';
+import type { WikiProbe } from '../src/wikis/wikiProbe.ts';
+import { neowikiPack } from '../src/tools/extensions/neowiki/index.ts';
 
 const wikiConfig = {
 	sitename: 'Test',
@@ -70,6 +72,44 @@ describe('createServer tool offering', () => {
 
 		expect(names).toContain('get-page');
 		expect(names).not.toContain('oauth-status');
+	});
+});
+
+function probeFinding(extensions: readonly string[]): WikiProbe {
+	return {
+		inspect: async () => ({ reachable: true, extensions: new Set(extensions) }),
+		invalidate: (() => {}) as never,
+	};
+}
+
+async function serverInstructions(ctx: SharedContext): Promise<string | undefined> {
+	const server = await createServer(ctx);
+	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+	const client = new Client({ name: 'server-test', version: '0.0.0' });
+	await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+	try {
+		return client.getInstructions();
+	} finally {
+		await client.close();
+	}
+}
+
+describe('createServer instructions', () => {
+	it("adds a pack's instructions while a wiki has its extension", async () => {
+		const instructions = await serverInstructions(
+			fakeContext({ wikiProbe: probeFinding(['NeoWiki']) }),
+		);
+
+		expect(instructions).toContain(neowikiPack.instructions);
+	});
+
+	it("leaves out a pack's instructions while no wiki has its extension", async () => {
+		const instructions = await serverInstructions(
+			fakeContext({ wikiProbe: probeFinding(['SemanticMediaWiki']) }),
+		);
+
+		expect(instructions).toContain('list-wikis');
+		expect(instructions).not.toContain(neowikiPack.instructions);
 	});
 });
 
