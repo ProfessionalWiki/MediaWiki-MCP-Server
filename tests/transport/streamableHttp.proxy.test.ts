@@ -1121,6 +1121,21 @@ describe('hosted OAuth proxy — refused clients are logged for the operator', (
 		]);
 	});
 
+	it('logs at most ten refusals a minute across registrations', async () => {
+		const pc = proxyConfig('https://wiki.example');
+		const { app } = buildApp(makeDeps('https://wiki.example', new InMemoryProxyStore(), pc));
+		const register = (redirectUris: string[]) =>
+			request(app)
+				.post('/mcp/register')
+				.set('Content-Type', 'application/json')
+				.send({ redirect_uris: redirectUris });
+
+		await register(Array.from({ length: 10 }, (_, i) => `https://client.example/cb/${i}`));
+		await register(['https://client.example/cb/late']);
+
+		expect(loggedRefusals()).toHaveLength(10);
+	});
+
 	it('logs the host of a client whose metadata document is on an untrusted host', async () => {
 		const pc = proxyConfig('https://wiki.example');
 		const { app } = buildApp(makeDeps('https://wiki.example', new InMemoryProxyStore(), pc));
