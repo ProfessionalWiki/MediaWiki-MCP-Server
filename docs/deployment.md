@@ -136,7 +136,7 @@ A worked `config.json` for this setup is the one shown in [step 2](#2-configure-
 
 ### Allowing more clients
 
-If a client can't sign in, add its OAuth callback URL to `MCP_OAUTH_ALLOWED_REDIRECTS` (comma-separated). A client's callback URL comes from its own documentation or its connector setup screen. For a client that uses a different callback per connection, match the whole prefix with a trailing `/*`, for example `https://example.com/mcp/oauth/*`. Changes take effect when you restart the server.
+If the server refuses a client, it logs the value to allow and the variable to add it to; see [Refused sign-ins](operations.md#refused-sign-ins). `MCP_OAUTH_ALLOWED_REDIRECTS` takes comma-separated callback URLs. If the logged callback differs on each attempt, match the whole prefix with a trailing `/*`, for example `https://example.com/mcp/oauth/*`. Changes take effect when you restart the server.
 
 Only add callbacks you recognise as the client's official ones — a redirect you allow is a URL the sign-in can hand the user's authorisation to.
 

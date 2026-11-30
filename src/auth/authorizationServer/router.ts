@@ -99,7 +99,7 @@ function sendAuthError(res: Response, status: number, reason: string): void {
 // app. Kept out of the transport's buildApp so the AS surface lives with the rest of
 // src/auth/authorizationServer/.
 export function mountAuthorizationServer(app: express.Express, proxy: HostedProxy): void {
-	const { config: pc, store, redirectPolicy, cimdResolver, sitename } = proxy;
+	const { config: pc, store, redirectPolicy, cimdResolver, clientRefusalLog, sitename } = proxy;
 	const wikiKey = pc.wikiKey;
 	// The consent decision and the token request are form-encoded, not JSON.
 	const formBody = express.urlencoded({ extended: false });
@@ -119,6 +119,9 @@ export function mountAuthorizationServer(app: express.Express, proxy: HostedProx
 	// (PKCE-only) client.
 	app.post(AUTHORIZATION_SERVER_PATHS.register, (req, res) => {
 		const result = handleRegister(req.body, store, redirectPolicy);
+		for (const uri of result.refusedRedirectUris ?? []) {
+			clientRefusalLog.refusedRedirect(uri);
+		}
 		res.status(result.status).json(result.body);
 	});
 
@@ -132,6 +135,9 @@ export function mountAuthorizationServer(app: express.Express, proxy: HostedProx
 		if (clientId && isCimdClientId(clientId)) {
 			const r = await cimdResolver.resolve(clientId);
 			if (!r.ok) {
+				if (r.untrustedHost !== undefined) {
+					clientRefusalLog.refusedCimdHost(r.untrustedHost);
+				}
 				return { client: undefined, error: r.reason };
 			}
 			return { client: r.client };

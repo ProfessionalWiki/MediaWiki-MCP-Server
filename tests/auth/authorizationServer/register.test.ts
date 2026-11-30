@@ -36,6 +36,20 @@ describe('handleRegister', () => {
 		expect(res.body.error).toBe('invalid_redirect_uri');
 	});
 
+	it('reports the refused redirects, not the allowed ones', () => {
+		const { res } = run({
+			redirect_uris: [
+				'https://first.example/cb',
+				'http://127.0.0.1:9000/cb',
+				'https://second.example/cb',
+			],
+		});
+		expect(res.refusedRedirectUris).toEqual([
+			'https://first.example/cb',
+			'https://second.example/cb',
+		]);
+	});
+
 	it('rejects empty redirect_uris', () => {
 		const { res } = run({ redirect_uris: [] });
 		expect(res.status).toBe(400);

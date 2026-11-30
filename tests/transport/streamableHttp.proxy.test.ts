@@ -25,6 +25,7 @@ import { runHostedFlow, setCookieHeaders } from '../helpers/fakeMcpClient.ts';
 import { readAuthPolicy } from '../../src/runtime/authShape.ts';
 import { fakeAppDeps } from '../helpers/fakeAppDeps.ts';
 import { exchangeClientFixture, wikiAccessToken } from '../helpers/exchangeClient.ts';
+import type { StderrWriteSpy } from '../helpers/stderrSpy.ts';
 
 const ISSUER = 'https://mcp.example/mcp';
 const SIGNING_KEY = 'k'.repeat(32);
@@ -1080,6 +1081,66 @@ describe('operator redirect allowlist — end-to-end (config → route → handl
 		// sent to has to reach the page the user actually sees.
 		expect(authz.text).toContain(new URL(redirectUri).hostname);
 		expect(authz.text).toContain('Allow only if you started this sign-in a moment ago');
+	});
+});
+
+describe('hosted OAuth proxy — refused clients are logged for the operator', () => {
+	let stderrSpy: StderrWriteSpy;
+
+	beforeEach(() => {
+		vi.stubEnv('MCP_LOG_LEVEL', 'debug');
+		stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+	});
+	afterEach(() => {
+		stderrSpy.mockRestore();
+		vi.unstubAllEnvs();
+	});
+
+	function loggedRefusals(): Record<string, unknown>[] {
+		return stderrSpy.mock.calls
+			.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+			.filter((line) => line.event === 'oauth_client_refused');
+	}
+
+	it('logs the callback of a client whose registration is refused', async () => {
+		const pc = proxyConfig('https://wiki.example');
+		const { app } = buildApp(makeDeps('https://wiki.example', new InMemoryProxyStore(), pc));
+
+		await request(app)
+			.post('/mcp/register')
+			.set('Content-Type', 'application/json')
+			.send({ redirect_uris: ['https://client.example/oauth/callback'] });
+
+		expect(loggedRefusals()).toEqual([
+			expect.objectContaining({
+				level: 'warning',
+				value: 'https://client.example/oauth/callback',
+				variable: 'MCP_OAUTH_ALLOWED_REDIRECTS',
+			}),
+		]);
+	});
+
+	it('logs the host of a client whose metadata document is on an untrusted host', async () => {
+		const pc = proxyConfig('https://wiki.example');
+		const { app } = buildApp(makeDeps('https://wiki.example', new InMemoryProxyStore(), pc));
+
+		await request(app).get('/mcp/authorize').query({
+			response_type: 'code',
+			client_id: 'https://client.example/oauth/metadata.json',
+			code_challenge: 'abc123',
+			code_challenge_method: 'S256',
+			redirect_uri: 'https://client.example/oauth/callback',
+			state: 's',
+			resource: ISSUER,
+		});
+
+		expect(loggedRefusals()).toEqual([
+			expect.objectContaining({
+				level: 'warning',
+				value: 'client.example',
+				variable: 'MCP_OAUTH_CIMD_ALLOWED_HOSTS',
+			}),
+		]);
 	});
 });
 

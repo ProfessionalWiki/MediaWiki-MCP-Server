@@ -3,6 +3,8 @@ import type { ProxyStore } from './proxyStore.ts';
 export interface RegisterResult {
 	status: number;
 	body: Record<string, unknown>;
+	/** The requested redirect URIs the policy refused, for the operator to allow. */
+	refusedRedirectUris?: string[];
 }
 
 // Bound per-record memory on the unauthenticated /register endpoint. (Request-rate
@@ -40,10 +42,12 @@ export function handleRegister(
 			},
 		};
 	}
-	if (!redirectUris.every(isAllowed)) {
+	const refusedRedirectUris = redirectUris.filter((uri) => !isAllowed(uri));
+	if (refusedRedirectUris.length > 0) {
 		return {
 			status: 400,
 			body: { error: 'invalid_redirect_uri', error_description: 'a redirect_uri is not permitted' },
+			refusedRedirectUris,
 		};
 	}
 	const scopes = typeof b.scope === 'string' ? b.scope.split(' ').filter(Boolean) : [];
