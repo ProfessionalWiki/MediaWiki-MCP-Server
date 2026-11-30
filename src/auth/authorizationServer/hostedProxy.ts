@@ -6,6 +6,7 @@ import { buildRedirectPolicy } from './redirectPolicy.ts';
 import { CimdResolver, buildCimdHostPredicate } from './cimd.ts';
 import { fetchCimdDocument } from './cimdFetch.ts';
 import { createClientRefusalLog, type ClientRefusalLog } from './clientRefusalLog.ts';
+import { monotonicNow } from '../../runtime/clock.ts';
 
 /** The hosted OAuth proxy: this server acting as the authorization server for one wiki. */
 export interface HostedProxy {
@@ -46,7 +47,7 @@ export function startHostedProxy(
 			buildCimdHostPredicate(config.cimdAllowedHosts),
 			fetchCimdDocument,
 		),
-		clientRefusalLog: createClientRefusalLog(),
+		clientRefusalLog: createClientRefusalLog(monotonicNow),
 		sitename,
 	};
 }

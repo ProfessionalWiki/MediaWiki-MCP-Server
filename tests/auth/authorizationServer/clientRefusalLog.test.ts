@@ -45,22 +45,23 @@ describe('createClientRefusalLog', () => {
 		expect(loggedLines().at(-1)).toMatchObject({ value: 'https://late.example/cb' });
 	});
 
-	it('cuts an overlong value short', () => {
-		const overlong = `https://client.example/${'a'.repeat(5000)}`;
+	it('does not log a callback the redirect allowlist cannot list', () => {
+		createClientRefusalLog(fakeClock().now).refusedRedirect('com.example.app:/oauth');
 
-		createClientRefusalLog(fakeClock().now).refusedRedirect(overlong);
-
-		const [line] = loggedLines();
-		expect(String(line.value)).toMatch(/^https:\/\/client\.example\/a/);
-		expect(String(line.value).length).toBeLessThan(1000);
+		expect(loggedLines()).toEqual([]);
 	});
 
-	it('keeps terminal control characters out of the logged value', () => {
+	it('does not log an overlong value', () => {
 		createClientRefusalLog(fakeClock().now).refusedRedirect(
-			'https://client.example/cb\u009b2J\u001b[31m\u202e',
+			`https://client.example/${'a'.repeat(5000)}`,
 		);
 
-		const [line] = loggedLines();
-		expect(String(line.value)).toMatch(/^https:\/\/client\.example\/cb[\x20-\x7e]*$/);
+		expect(loggedLines()).toEqual([]);
+	});
+
+	it('does not log a value carrying terminal control characters', () => {
+		createClientRefusalLog(fakeClock().now).refusedCimdHost('client.example\u009b2J\u202e');
+
+		expect(loggedLines()).toEqual([]);
 	});
 });
