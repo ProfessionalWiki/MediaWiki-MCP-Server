@@ -25,7 +25,7 @@ import { runHostedFlow, setCookieHeaders } from '../helpers/fakeMcpClient.ts';
 import { readAuthPolicy } from '../../src/runtime/authShape.ts';
 import { fakeAppDeps } from '../helpers/fakeAppDeps.ts';
 import { exchangeClientFixture, wikiAccessToken } from '../helpers/exchangeClient.ts';
-import type { StderrWriteSpy } from '../helpers/stderrSpy.ts';
+import { captureEvents, type StderrWriteSpy } from '../helpers/stderrSpy.ts';
 
 const ISSUER = 'https://mcp.example/mcp';
 const SIGNING_KEY = 'k'.repeat(32);
@@ -1097,9 +1097,7 @@ describe('hosted OAuth proxy — refused clients are logged for the operator', (
 	});
 
 	function loggedRefusals(): Record<string, unknown>[] {
-		return stderrSpy.mock.calls
-			.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
-			.filter((line) => line.event === 'oauth_client_refused');
+		return captureEvents(stderrSpy, 'oauth_client_refused');
 	}
 
 	it('logs each callback of a client whose registration is refused', async () => {

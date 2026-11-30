@@ -10,20 +10,20 @@ export interface ClientRefusalLog {
 }
 
 // Registration and authorization are unauthenticated, so anyone can trigger a
-// refusal: cap the lines, and log only a short printable value the operator can
-// copy into the variable as it stands.
+// refusal: cap the lines.
 const WINDOW_MS = 60_000;
 const MAX_LINES_PER_WINDOW = 10;
-const COPYABLE_VALUE = /^[\x20-\x7e]{1,2048}$/;
+
+// A redirect URI is logged only as one the operator can paste into the variable as
+// it stands; keeping it to short printable ASCII also keeps terminal control
+// sequences out of the log. A host needs no check: the URL parser yields ASCII.
+const PRINTABLE_URI = /^[\x20-\x7e]{1,2048}$/;
 
 export function createClientRefusalLog(now: () => number): ClientRefusalLog {
 	let windowStart = -Infinity;
 	let linesInWindow = 0;
 
 	function report(variable: string, value: string): void {
-		if (!COPYABLE_VALUE.test(value)) {
-			return;
-		}
 		const t = now();
 		if (t - windowStart >= WINDOW_MS) {
 			windowStart = t;
@@ -38,7 +38,7 @@ export function createClientRefusalLog(now: () => number): ClientRefusalLog {
 
 	return {
 		refusedRedirect: (uri) => {
-			if (canBeListedExactly(uri)) {
+			if (PRINTABLE_URI.test(uri) && canBeListedExactly(uri)) {
 				report('MCP_OAUTH_ALLOWED_REDIRECTS', uri);
 			}
 		},

@@ -136,13 +136,12 @@ export function parseRedirectAllowlist(raw: string | undefined): RedirectAllowli
 
 // Whether listing exactly this string in MCP_OAUTH_ALLOWED_REDIRECTS would admit it.
 export function canBeListedExactly(uri: string): boolean {
-	let entries: RedirectAllowlist;
 	try {
-		entries = parseRedirectAllowlist(uri);
+		const [entry] = parseRedirectAllowlist(uri);
+		return entry?.kind === 'exact' && entry.uri === uri;
 	} catch {
 		return false;
 	}
-	return entries.length === 1 && entries[0].kind === 'exact' && entries[0].uri === uri;
 }
 
 function parseEntry(item: string): AllowlistEntry {

@@ -5,6 +5,8 @@ import { AUTHORIZATION_SERVER_PATHS, type HostedProxy } from './hostedProxy.ts';
 import { buildAsMetadata } from './asMetadata.ts';
 import { handleRegister } from './register.ts';
 import { isCimdClientId } from './cimd.ts';
+import { createClientRefusalLog } from './clientRefusalLog.ts';
+import { monotonicNow } from '../../runtime/clock.ts';
 import { planAuthorize, planDeny, type AuthorizeQuery, type ConsentClaims } from './authorize.ts';
 import {
 	renderConsentPage,
@@ -99,7 +101,8 @@ function sendAuthError(res: Response, status: number, reason: string): void {
 // app. Kept out of the transport's buildApp so the AS surface lives with the rest of
 // src/auth/authorizationServer/.
 export function mountAuthorizationServer(app: express.Express, proxy: HostedProxy): void {
-	const { config: pc, store, redirectPolicy, cimdResolver, clientRefusalLog, sitename } = proxy;
+	const { config: pc, store, redirectPolicy, cimdResolver, sitename } = proxy;
+	const clientRefusalLog = createClientRefusalLog(monotonicNow);
 	const wikiKey = pc.wikiKey;
 	// The consent decision and the token request are form-encoded, not JSON.
 	const formBody = express.urlencoded({ extended: false });
