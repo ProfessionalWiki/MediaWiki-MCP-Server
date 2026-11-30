@@ -1,15 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createClientRefusalLog } from '../../../src/auth/authorizationServer/clientRefusalLog.ts';
-import type { StderrWriteSpy } from '../../helpers/stderrSpy.ts';
+import {
+	createClientRefusalLog,
+	type ClientRefusalLog,
+} from '../../../src/auth/authorizationServer/clientRefusalLog.ts';
+import { captureEvents, type StderrWriteSpy } from '../../helpers/stderrSpy.ts';
 import { fakeClock } from '../../helpers/fakeClock.ts';
 
 let stderrSpy: StderrWriteSpy;
 
 function loggedLines(): Record<string, unknown>[] {
-	return stderrSpy.mock.calls.map(([line]) => JSON.parse(String(line)));
+	return captureEvents(stderrSpy, 'oauth_client_refused');
 }
 
-function refuseCallbacks(log: ReturnType<typeof createClientRefusalLog>, count: number): void {
+function refuseCallbacks(log: ClientRefusalLog, count: number): void {
 	for (let i = 0; i < count; i++) {
 		log.refusedRedirect(`https://client.example/cb/${i}`);
 	}
@@ -51,7 +54,7 @@ describe('createClientRefusalLog', () => {
 		expect(loggedLines()).toEqual([]);
 	});
 
-	it('does not log an overlong value', () => {
+	it('does not log an overlong callback', () => {
 		createClientRefusalLog(fakeClock().now).refusedRedirect(
 			`https://client.example/${'a'.repeat(5000)}`,
 		);
@@ -59,8 +62,10 @@ describe('createClientRefusalLog', () => {
 		expect(loggedLines()).toEqual([]);
 	});
 
-	it('does not log a value carrying terminal control characters', () => {
-		createClientRefusalLog(fakeClock().now).refusedCimdHost('client.example\u009b2J\u202e');
+	it('does not log a callback carrying terminal control characters', () => {
+		createClientRefusalLog(fakeClock().now).refusedRedirect(
+			'https://client.example/cb\u009b2J\u202e',
+		);
 
 		expect(loggedLines()).toEqual([]);
 	});

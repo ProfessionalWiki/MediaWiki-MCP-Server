@@ -1,4 +1,4 @@
-import { type StderrWriteSpy } from '../helpers/stderrSpy.ts';
+import { captureEvents, type StderrWriteSpy } from '../helpers/stderrSpy.ts';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { resolveShutdownGrace, registerShutdownHandlers } from '../../src/runtime/shutdown.ts';
 
@@ -70,14 +70,6 @@ function fakeProcess(): FakeProcess {
 			exitCalls.push(code);
 		},
 	};
-}
-
-function captureEvents(spy: StderrWriteSpy, name: string): Record<string, unknown>[] {
-	return spy.mock.calls
-		.map((c) => String(c[0]))
-		.filter((s) => s.startsWith('{'))
-		.map((s) => JSON.parse(s.replace(/\n$/, '')) as Record<string, unknown>)
-		.filter((e) => e.event === name);
 }
 
 describe('registerShutdownHandlers (http)', () => {

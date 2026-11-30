@@ -5,8 +5,6 @@ import { createProxyStore } from './proxyStorePersistence.ts';
 import { buildRedirectPolicy } from './redirectPolicy.ts';
 import { CimdResolver, buildCimdHostPredicate } from './cimd.ts';
 import { fetchCimdDocument } from './cimdFetch.ts';
-import { createClientRefusalLog, type ClientRefusalLog } from './clientRefusalLog.ts';
-import { monotonicNow } from '../../runtime/clock.ts';
 
 /** The hosted OAuth proxy: this server acting as the authorization server for one wiki. */
 export interface HostedProxy {
@@ -16,8 +14,6 @@ export interface HostedProxy {
 	readonly redirectPolicy: (uri: string) => boolean;
 	/** Resolves a URL `client_id` by fetching its metadata document. */
 	readonly cimdResolver: CimdResolver;
-	/** Names, in the log, what the operator could allow to admit a refused client. */
-	readonly clientRefusalLog: ClientRefusalLog;
 	/** The proxy wiki's name, shown on the consent page. */
 	readonly sitename: string;
 }
@@ -47,7 +43,6 @@ export function startHostedProxy(
 			buildCimdHostPredicate(config.cimdAllowedHosts),
 			fetchCimdDocument,
 		),
-		clientRefusalLog: createClientRefusalLog(monotonicNow),
 		sitename,
 	};
 }
