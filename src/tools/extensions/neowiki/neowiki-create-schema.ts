@@ -19,7 +19,7 @@ export const neowikiCreateSchema: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'create NeoWiki schema',
-	requiredRights: ['edit', 'createpage'],
+	requiredRights: ['edit', 'createpage', 'neowiki-schema-edit'],
 	target: (a) => a.name,
 
 	async handle({ name, comment, ...schema }, ctx: ToolContext): Promise<CallToolResult> {

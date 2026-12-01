@@ -72,7 +72,7 @@ Each pack's tools register only on wikis where its extension is installed.
 | `neowiki-get-schema` | Get one schema's property definitions, relations, and select options. |
 | `neowiki-create-schema` | Create a schema. Requires the rights to create a page in the Schema namespace. |
 | `neowiki-update-schema` | Replace a schema's description, labels, flags and properties. Requires the rights to edit a page in the Schema namespace. |
-| `neowiki-delete-schema` | Delete a schema. Requires the `delete` right. |
+| `neowiki-delete-schema` | Delete a schema. Requires the rights to delete a page in the Schema namespace. |
 | `neowiki-cypher-query` | Run a read-only Cypher query against the knowledge graph in Neo4j. |
 | `neowiki-sparql-query` | Run a read-only SPARQL query against the knowledge graph in a SPARQL store. |
 | `neowiki-search-subjects` | Find subject IDs by name, or list the subjects of given schemas. |

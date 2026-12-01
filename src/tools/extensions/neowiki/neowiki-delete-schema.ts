@@ -13,7 +13,7 @@ const inputSchema = {
 export const neowikiDeleteSchema: Tool<typeof inputSchema> = {
 	name: 'neowiki-delete-schema',
 	description:
-		'Deletes a NeoWiki Schema, even one that Subjects still follow: they keep their Statements but follow no Schema until one of that name exists again. List them first with neowiki-list-subjects. Enabled only when the wiki has NeoWiki installed. A Schema is a page in the Schema namespace, so undelete-page restores it, and deleting it requires the right to delete pages; for a Schema with subjectsAreControlled, also the neowiki-controlled-subject-edit right.',
+		'Deletes a NeoWiki Schema, even one that Subjects still follow: they keep their Statements but follow no Schema until one of that name exists again. List them first with neowiki-list-subjects. Enabled only when the wiki has NeoWiki installed. A Schema is a page in the Schema namespace, so undelete-page restores it, and deleting it requires the rights to delete a page there; for a Schema with subjectsAreControlled, also the neowiki-controlled-subject-edit right.',
 	inputSchema,
 	annotations: {
 		title: 'Delete NeoWiki schema',
@@ -23,7 +23,7 @@ export const neowikiDeleteSchema: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'delete NeoWiki schema',
-	requiredRights: ['delete'],
+	requiredRights: ['delete', 'neowiki-schema-edit'],
 	target: (a) => a.name,
 
 	async handle({ name, comment }, ctx: ToolContext): Promise<CallToolResult> {
