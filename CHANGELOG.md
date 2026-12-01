@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-01
+
 ### Added
 
 - When hosted sign-in refuses a client's callback URL or metadata-document host, the server logs an `oauth_client_refused` warning naming the refused value and the variable to add it to. See [Refused sign-ins](docs/operations.md#refused-sign-ins).
@@ -508,7 +510,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - Smithery integration.
 
-[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.20.0...v0.20.1
