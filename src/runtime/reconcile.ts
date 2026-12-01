@@ -5,7 +5,7 @@ import type { WikiProbe } from '../wikis/wikiProbe.ts';
 import type { UserRights } from '../wikis/userRights.ts';
 import type { ExtensionPack } from '../tools/extensions/types.ts';
 import { WRITE_TOOL_NAMES } from './wikiCapability.ts';
-import { packToolRefusal } from '../tools/extensions/index.ts';
+import { packRefusal, packToolRefusal } from '../tools/extensions/index.ts';
 import { rightsAllow, type RequiredRights } from './requiredRights.ts';
 
 export type Reconcile = () => Promise<void>;
@@ -68,7 +68,10 @@ function rightsRules(descriptors: readonly DeclaredTool[]): readonly ToolGatingR
 					{
 						name: `rights:${name}`,
 						affects: [name],
-						isAllowed: (c: ReconcileContext) => someWritableWikiGrants(requiredRights, c),
+						isAllowed: (c: ReconcileContext) =>
+							WRITE_TOOL_NAMES.includes(name)
+								? someWritableWikiGrants(requiredRights, c)
+								: someWikiRunningItGrants(name, requiredRights, c),
 					},
 				],
 	);
@@ -91,6 +94,25 @@ async function someWritableWikiGrants(
 		({ wiki, rights }) =>
 			wiki.readOnly !== true && (rights === undefined || rightsAllow(rights, required)),
 	);
+}
+
+// A caller reads under its own token only on the wiki that token was issued for,
+// and other wikis under another identity, so each wiki is judged on its own.
+async function someWikiRunningItGrants(
+	name: string,
+	required: RequiredRights,
+	c: ReconcileContext,
+): Promise<boolean> {
+	const verdicts = await Promise.all(
+		Object.keys(c.allWikis).map(async (key) => {
+			if ((await packRefusal(name, key, c.wikiProbe)) !== undefined) {
+				return false;
+			}
+			const rights = await c.userRights.of(key);
+			return rights === undefined || rightsAllow(rights, required);
+		}),
+	);
+	return verdicts.includes(true);
 }
 
 // Union gating: a pack tool is offered while some ONE configured wiki can run

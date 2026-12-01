@@ -2,6 +2,7 @@ import type { WikiConfig } from '../config/loadConfig.ts';
 import type { WikiProbe } from '../wikis/wikiProbe.ts';
 import type { UserRights } from '../wikis/userRights.ts';
 import { packRefusal } from '../tools/extensions/index.ts';
+import { WRITE_TOOL_NAMES } from './wikiCapability.ts';
 import type { DeclaredTool } from './reconcile.ts';
 
 /** Each entry is a right, or a list of rights any one of which will do. */
@@ -24,7 +25,7 @@ export async function rightsLacking(
 }
 
 /**
- * The paragraph naming, per wiki, the write tools the caller lacks the user
+ * The paragraph naming, per wiki, the tools the caller lacks the user
  * rights for, so that a model asked for one of those actions says so rather
  * than reaching the result another way. None while no known rights rule a tool
  * out.
@@ -37,10 +38,12 @@ export async function rightsInstructions(
 ): Promise<string[]> {
 	const perWiki = await Promise.all(
 		Object.entries(wikis).map(async ([key, wiki]) => {
-			if (wiki.readOnly === true) {
-				return undefined;
-			}
-			const lacked = await toolsBeyondRights(tools, key, userRights, wikiProbe);
+			// A read-only wiki refuses a write whatever the caller's rights.
+			const callable =
+				wiki.readOnly === true
+					? tools.filter(({ name }) => !WRITE_TOOL_NAMES.includes(name))
+					: tools;
+			const lacked = await toolsBeyondRights(callable, key, userRights, wikiProbe);
 			return lacked.length === 0
 				? undefined
 				: `${lacked.map((name) => `\`${name}\``).join(', ')} on wiki "${key}"`;
@@ -51,7 +54,7 @@ export async function rightsInstructions(
 		return [];
 	}
 	return [
-		`This session's sign-in lacks the user rights some write tools need, so the wiki would refuse them: ${listed.join('; ')}. When asked for one of those actions there, tell the user their sign-in does not allow it, rather than reaching the same result another way, such as blanking a page instead of deleting it.`,
+		`This session's sign-in lacks the user rights some tools need, so the wiki would refuse them: ${listed.join('; ')}. When asked for one of those actions there, tell the user their sign-in does not allow it, rather than reaching the same result another way, such as blanking a page instead of deleting it.`,
 	];
 }
 

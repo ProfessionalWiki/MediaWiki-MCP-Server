@@ -46,8 +46,9 @@ export interface Tool<TSchema extends ZodRawShape, TCtx extends SharedContext = 
 	 */
 	readonly offeredWhen?: (context: ReconcileContext) => boolean;
 	/**
-	 * The user rights the wiki checks for this write tool's usual call; every
-	 * write tool declares them. docs/tool-conventions.md says which to leave out.
+	 * The user rights beyond `read` that the wiki checks for this tool's usual
+	 * call; every write tool declares them, and a read tool that needs one.
+	 * docs/tool-conventions.md says which to leave out.
 	 */
 	readonly requiredRights?: RequiredRights;
 	readonly handle: (args: z.infer<z.ZodObject<TSchema>>, ctx: TCtx) => Promise<CallToolResult>;

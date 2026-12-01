@@ -41,6 +41,7 @@ export const neowikiCypherQuery: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'run NeoWiki Cypher query',
+	requiredRights: ['neowiki-query'],
 	target: (a) => a.cypher,
 
 	async handle({ cypher, parameters }, ctx: ToolContext): Promise<CallToolResult> {

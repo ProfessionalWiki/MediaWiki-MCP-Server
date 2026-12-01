@@ -269,7 +269,7 @@ When writing or updating a tool in these pairs, each side's description should e
 
 #### User rights
 
-A write tool declares `requiredRights`: the user rights the wiki checks for its usual call, each a right or a list of rights any one of which will do, such as `['createpage', 'createtalk']`. A signed-in caller whose token lacks them is not offered the tool. Leave out a right that only some calls need, such as `movefile`, which moving a file needs; the wiki refuses those calls itself. A tool that only ever writes pages in one namespace declares the right that namespace's protection names, as NeoWiki's Schema tools declare `neowiki-schema-edit`. A test fails while a write tool declares none.
+A tool declares `requiredRights`: the user rights beyond `read` that the wiki checks for its usual call, each a right or a list of rights any one of which will do, such as `['createpage', 'createtalk']`. Every write tool declares them, and so does a read tool that needs one, as `cargo-query` needs `runcargoqueries`. A signed-in caller whose token lacks them is not offered the tool. Leave out a right that only some calls need, such as `movefile`, which moving a file needs; the wiki refuses those calls itself. A tool that only ever writes pages in one namespace declares the right that namespace's protection names, as NeoWiki's Schema tools declare `neowiki-schema-edit`. A test fails while a write tool declares none.
 
 #### Extension-pack tool descriptions
 

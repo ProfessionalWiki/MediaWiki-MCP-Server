@@ -22,6 +22,7 @@ const noExtensions: WikiProbe = {
 const deletePage = { name: 'delete-page', requiredRights: ['delete'] };
 const updatePage = { name: 'update-page', requiredRights: ['edit'] };
 const neowikiDeleteSchema = { name: 'neowiki-delete-schema', requiredRights: ['delete'] };
+const cargoQuery = { name: 'cargo-query', requiredRights: ['runcargoqueries'] };
 
 describe('rightsAllow', () => {
 	it('needs every right listed', () => {
@@ -40,7 +41,7 @@ describe('rightsAllow', () => {
 });
 
 describe('rightsInstructions', () => {
-	it('names, per wiki, the write tools the caller lacks the rights for', async () => {
+	it('names, per wiki, the tools the caller lacks the rights for', async () => {
 		const [paragraph] = await rightsInstructions(
 			[deletePage, updatePage, { name: 'get-page' }],
 			{ a: wiki, b: wiki },
@@ -86,6 +87,17 @@ describe('rightsInstructions', () => {
 		);
 
 		expect(paragraphs).toEqual([]);
+	});
+
+	it('names a read tool on a read-only wiki', async () => {
+		const [paragraph] = await rightsInstructions(
+			[cargoQuery],
+			{ a: { ...wiki, readOnly: true } },
+			rightsOn({ a: ['read'] }),
+			probeReporting({}),
+		);
+
+		expect(paragraph).toContain('cargo-query');
 	});
 
 	it("leaves out a pack's tool on a wiki without its extension", async () => {

@@ -75,6 +75,7 @@ export const cargoQuery: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'run Cargo query',
+	requiredRights: ['runcargoqueries'],
 	tailoredErrors: {
 		internal_api_error_MWException: () => ({
 			category: 'invalid_input',
