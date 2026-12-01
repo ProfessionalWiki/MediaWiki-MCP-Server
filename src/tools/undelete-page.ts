@@ -23,6 +23,7 @@ export const undeletePage: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'undelete page',
+	requiredRights: ['edit', 'undelete', ['createpage', 'createtalk']],
 	target: (a) => a.title,
 
 	async handle({ title, comment }, ctx: ToolContext): Promise<CallToolResult> {

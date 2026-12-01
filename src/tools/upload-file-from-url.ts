@@ -26,6 +26,7 @@ export const uploadFileFromUrl: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'upload file',
+	requiredRights: ['edit', 'upload', 'createpage'],
 	target: (a) => a.title,
 
 	async handle({ url, title, text, comment }, ctx: ToolContext): Promise<CallToolResult> {

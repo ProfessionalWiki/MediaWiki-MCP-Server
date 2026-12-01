@@ -23,6 +23,7 @@ export const neowikiDeleteSchema: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'delete NeoWiki schema',
+	requiredRights: ['delete'],
 	target: (a) => a.name,
 
 	async handle({ name, comment }, ctx: ToolContext): Promise<CallToolResult> {

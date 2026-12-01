@@ -53,6 +53,7 @@ export const wikibaseEditEntity: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'edit Wikibase entity',
+	requiredRights: ['edit'],
 	target: (a) => a.entityId ?? a.entityType,
 
 	async handle(

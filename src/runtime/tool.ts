@@ -2,6 +2,7 @@ import type { ZodRawShape, z } from 'zod';
 import type { ToolAnnotations, CallToolResult } from '@modelcontextprotocol/server';
 import type { SharedContext, ToolContext } from './context.ts';
 import type { ReconcileContext } from './reconcile.ts';
+import type { RequiredRights } from './requiredRights.ts';
 import type { TailoredErrors } from '../errors/tailoredErrors.ts';
 
 export interface Tool<TSchema extends ZodRawShape, TCtx extends SharedContext = ToolContext> {
@@ -40,8 +41,14 @@ export interface Tool<TSchema extends ZodRawShape, TCtx extends SharedContext = 
 	readonly wikiScoped?: TCtx extends ToolContext ? true : false;
 	/**
 	 * When the tool is offered in tools/list, on top of the gates every tool
-	 * shares (read-only wikis, extension packs). Omitted for a tool always offered.
+	 * shares (read-only wikis, extension packs, the caller's user rights).
+	 * Omitted for a tool always offered.
 	 */
 	readonly offeredWhen?: (context: ReconcileContext) => boolean;
+	/**
+	 * The user rights the wiki checks for this write tool's usual call; every
+	 * write tool declares them. docs/tool-conventions.md says which to leave out.
+	 */
+	readonly requiredRights?: RequiredRights;
 	readonly handle: (args: z.infer<z.ZodObject<TSchema>>, ctx: TCtx) => Promise<CallToolResult>;
 }

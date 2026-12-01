@@ -50,6 +50,7 @@ export const neowikiUpdateSubject: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'update NeoWiki subject',
+	requiredRights: ['edit'],
 	target: (a) => a.id,
 
 	async handle(

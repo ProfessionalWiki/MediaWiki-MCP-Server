@@ -57,6 +57,7 @@ export const neowikiCreateSubject: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'create NeoWiki subject',
+	requiredRights: ['edit'],
 	target: (a) => a.label || a.schema,
 
 	async handle(

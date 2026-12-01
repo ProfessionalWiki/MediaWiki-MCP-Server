@@ -29,6 +29,15 @@ export function getRuntimeToken(wikiKey: string): string | undefined {
 	return undefined;
 }
 
+/**
+ * The token a request holds that this server issued or exchanged for `wikiKey`.
+ * A forwarded token counts as issued for no wiki: the caller may aim it at any.
+ */
+export function getTokenIssuedFor(wikiKey: string): string | undefined {
+	const token = runtimeTokenStore.getStore()?.runtimeToken;
+	return token?.wikiKey === wikiKey ? token.value : undefined;
+}
+
 /** The caller's identity for telemetry: a digest of its token, never the token. */
 export function getCallerId(): string {
 	return hashCaller(runtimeTokenStore.getStore()?.runtimeToken?.value);

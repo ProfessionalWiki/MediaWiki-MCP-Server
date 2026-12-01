@@ -50,6 +50,7 @@ export const neowikiSetStatement: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'set NeoWiki statement',
+	requiredRights: ['edit'],
 	target: (a) => a.id,
 
 	async handle(

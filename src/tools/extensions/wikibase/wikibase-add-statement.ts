@@ -54,6 +54,7 @@ export const wikibaseAddStatement: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'add Wikibase statement',
+	requiredRights: ['edit'],
 	target: (a) => a.entityId,
 
 	async handle(

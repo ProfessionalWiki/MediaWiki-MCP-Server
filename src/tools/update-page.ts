@@ -234,6 +234,7 @@ export const updatePage: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'update page',
+	requiredRights: ['edit'],
 	tailoredErrors: { nosuchsection: sectionNotFound },
 	target: (a) => a.title,
 
