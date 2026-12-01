@@ -120,7 +120,7 @@ Writing a controlled subject, or the schema of controlled subjects, also needs t
 | `wikibase-search-entities` | Find items and properties by label or alias. |
 | `wikibase-get-entity` | Read one entity's terms and statements, with referenced IDs resolved to labels. |
 | `wikibase-query` | Run a SPARQL query against the wiki's query service. Offered only for a repository whose siteinfo publishes one. |
-| `wikibase-edit-entity` | Create or change an entity from Wikibase entity JSON. Requires the `edit` right. |
+| `wikibase-edit-entity` | Create or change an entity from Wikibase entity JSON. Requires the `edit` right, and creating a property also the `property-create` right. |
 | `wikibase-add-statement` | Add one statement with an item, string, external-id or url value. Requires the `edit` right. |
 
 ### Resources
