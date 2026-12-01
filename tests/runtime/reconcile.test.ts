@@ -355,13 +355,14 @@ describe('reconcileTools — user rights', () => {
 	async function enabledAfterReconcile(
 		wikis: Record<string, WikiConfig>,
 		userRights: UserRights,
+		extensions: Record<string, boolean> = {},
 	): Promise<Map<string, MockTool>> {
-		const { tools, mocks } = makeToolMap(true);
+		const { tools, mocks } = makeToolMapWithExtensions(true);
 		const { registry } = makeMocks({ wikis, allowManagement: true });
 		await reconcileTools(tools, {
 			wikiRegistry: registry,
 			transport: 'http',
-			wikiProbe: makeFakeProbe(),
+			wikiProbe: makeFakeProbe(extensions),
 			userRights,
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
@@ -420,6 +421,45 @@ describe('reconcileTools — user rights', () => {
 		);
 
 		expect(mocks.get('delete-page')!.enabled).toBe(false);
+	});
+
+	it('hides a read tool whose rights the caller lacks', async () => {
+		const mocks = await enabledAfterReconcile({ a: baseWiki }, rightsOn({ a: ['read'] }), {
+			'a:Cargo': true,
+		});
+
+		expect(mocks.get('cargo-query')!.enabled).toBe(false);
+		expect(mocks.get('cargo-list-tables')!.enabled).toBe(true);
+	});
+
+	it('offers a read tool on a read-only wiki that grants its rights', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: { ...baseWiki, readOnly: true } },
+			rightsOn({ a: ['read', 'runcargoqueries'] }),
+			{ 'a:Cargo': true },
+		);
+
+		expect(mocks.get('cargo-query')!.enabled).toBe(true);
+	});
+
+	it('offers a read tool while a wiki that cannot say what the caller may do runs it', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: baseWiki, b: baseWiki },
+			rightsOn({ a: ['read'] }),
+			{ 'a:Cargo': true, 'b:Cargo': true },
+		);
+
+		expect(mocks.get('cargo-query')!.enabled).toBe(true);
+	});
+
+	it('does not count a wiki that cannot run the read tool', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: baseWiki, b: baseWiki },
+			rightsOn({ a: ['read'] }),
+			{ 'a:Cargo': true },
+		);
+
+		expect(mocks.get('cargo-query')!.enabled).toBe(false);
 	});
 });
 

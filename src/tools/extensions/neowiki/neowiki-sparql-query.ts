@@ -50,6 +50,7 @@ Example, on a wiki whose base is https://wiki.example:
 		openWorldHint: true,
 	},
 	failureVerb: 'run NeoWiki SPARQL query',
+	requiredRights: ['neowiki-query'],
 	target: (a) => a.query,
 
 	async handle({ query, limit }, ctx: ToolContext): Promise<CallToolResult> {
