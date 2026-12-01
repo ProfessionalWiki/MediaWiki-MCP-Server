@@ -11,8 +11,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/releases/download/v0.23.0/MediaWiki-MCP-Server.mcpb",
-      "fileSha256": "9515703c58d5a3f45f6dbe78588d20472eafd8e3917421fffac498d38ad47710",
+      "identifier": "https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/releases/download/v0.24.0/MediaWiki-MCP-Server.mcpb",
+      "fileSha256": "9d68e69511607fc35a1dfe34c64c7b1609748f9c710e9fd896beb657ad3d0093",
       "transport": {
         "type": "stdio"
       },
@@ -126,7 +126,7 @@
     {
       "registryType": "npm",
       "identifier": "@professional-wiki/mediawiki-mcp-server",
-      "version": "0.23.0",
+      "version": "0.24.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
