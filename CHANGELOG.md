@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-01
+
 ### Added
 
 - Over HTTP, a caller signed in through hosted sign-in or token exchange whose token lacks the user rights of a write tool, `cargo-query`, `neowiki-cypher-query` or `neowiki-sparql-query` is not offered that tool, and the server's instructions name, per wiki, the tools the caller lacks the rights for, so that a model asked for one of those actions says the sign-in does not allow it rather than reaching the result another way. The server caches a token's rights for five minutes.
@@ -514,7 +516,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - Smithery integration.
 
-[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.20.1...v0.21.0
