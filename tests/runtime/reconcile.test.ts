@@ -9,6 +9,8 @@ import type { ToolGatingRule, ReconcileContext } from '../../src/runtime/reconci
 import { WRITE_TOOL_NAMES } from '../../src/runtime/wikiCapability.ts';
 import type { ExtensionPack, WikiGate } from '../../src/tools/extensions/types.ts';
 import type { Tool } from '../../src/runtime/tool.ts';
+import { rightsOn, rightsUnknown } from '../helpers/fakeUserRights.ts';
+import type { UserRights } from '../../src/wikis/userRights.ts';
 
 const NON_WRITE_TOOL_NAMES = ['get-page', 'search-page'];
 const WIKI_SET_TOOL_NAMES = ['add-wiki', 'remove-wiki', 'list-wikis'];
@@ -166,6 +168,7 @@ describe('reconcileTools — applyReadOnlyRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('update-page')!.disable).toHaveBeenCalledTimes(1);
 		for (const name of WRITE_TOOL_NAMES) {
@@ -187,6 +190,7 @@ describe('reconcileTools — applyReadOnlyRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of NON_WRITE_TOOL_NAMES) {
 			expect(mocks.get(name)!.disable).not.toHaveBeenCalled();
@@ -207,6 +211,7 @@ describe('reconcileTools — applyReadOnlyRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('update-page')!.enable).toHaveBeenCalledTimes(1);
 		for (const name of WRITE_TOOL_NAMES) {
@@ -227,6 +232,7 @@ describe('reconcileTools — applyReadOnlyRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('update-page')!.enable).toHaveBeenCalledTimes(1);
 		for (const name of WRITE_TOOL_NAMES) {
@@ -244,6 +250,7 @@ describe('reconcileTools — applyReadOnlyRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const m of mocks.values()) {
 			m.enable.mockClear();
@@ -256,6 +263,7 @@ describe('reconcileTools — applyReadOnlyRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const m of mocks.values()) {
 			expect(m.enable).not.toHaveBeenCalled();
@@ -278,6 +286,7 @@ describe('reconcileTools — applyReadOnlyRule', () => {
 				wikiProbe: makeFakeProbe(),
 				extensionPacks: ALL_PACKS,
 				descriptors: allTools,
+				userRights: rightsUnknown,
 			}),
 		).resolves.not.toThrow();
 		expect(mocks.get('update-page')!.disable).toHaveBeenCalledTimes(1);
@@ -312,6 +321,7 @@ describe('reconcileTools — read-only gating of extension write tools', () => {
 			wikiProbe: makeFakeProbe({ 'a:NeoWiki': true }),
 			extensionPacks: [NEOWIKI_PACK],
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		// The read-only rule keys off the production WRITE_TOOL_NAMES, which now
 		// includes extension writes — so the write tool is gated even though the
@@ -334,9 +344,82 @@ describe('reconcileTools — read-only gating of extension write tools', () => {
 			wikiProbe: makeFakeProbe({ 'a:NeoWiki': true }),
 			extensionPacks: [NEOWIKI_PACK],
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get(NEOWIKI_WRITE_TOOL)!.enabled).toBe(true);
 		expect(mocks.get(NEOWIKI_READ_TOOL)!.enabled).toBe(true);
+	});
+});
+
+describe('reconcileTools — user rights', () => {
+	async function enabledAfterReconcile(
+		wikis: Record<string, WikiConfig>,
+		userRights: UserRights,
+	): Promise<Map<string, MockTool>> {
+		const { tools, mocks } = makeToolMap(true);
+		const { registry } = makeMocks({ wikis, allowManagement: true });
+		await reconcileTools(tools, {
+			wikiRegistry: registry,
+			transport: 'http',
+			wikiProbe: makeFakeProbe(),
+			userRights,
+			extensionPacks: ALL_PACKS,
+			descriptors: allTools,
+		});
+		return mocks;
+	}
+
+	it('hides a write tool whose rights the caller lacks on every wiki', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: baseWiki, b: baseWiki },
+			rightsOn({ a: ['edit'], b: ['edit'] }),
+		);
+
+		expect(mocks.get('delete-page')!.enabled).toBe(false);
+		expect(mocks.get('update-page')!.enabled).toBe(true);
+	});
+
+	it('offers it while some wiki grants the caller its rights', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: baseWiki, b: baseWiki },
+			rightsOn({ a: ['edit'], b: ['delete', 'edit'] }),
+		);
+
+		expect(mocks.get('delete-page')!.enabled).toBe(true);
+	});
+
+	it('offers it while no wiki can say what the caller may do', async () => {
+		const mocks = await enabledAfterReconcile({ a: baseWiki, b: baseWiki }, rightsOn({}));
+
+		expect(mocks.get('delete-page')!.enabled).toBe(true);
+	});
+
+	it('judges a caller only on the wikis that can say what it may do', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: baseWiki, b: baseWiki },
+			rightsOn({ a: ['edit'] }),
+		);
+
+		expect(mocks.get('delete-page')!.enabled).toBe(false);
+	});
+
+	it('offers the URL upload tools to a caller who can upload', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: baseWiki },
+			rightsOn({ a: ['edit', 'upload', 'reupload', 'createpage'] }),
+		);
+
+		expect(mocks.get('upload-file-from-url')!.enabled).toBe(true);
+		expect(mocks.get('update-file-from-url')!.enabled).toBe(true);
+	});
+
+	it('does not count a read-only wiki that grants the rights', async () => {
+		const mocks = await enabledAfterReconcile(
+			{ a: baseWiki, b: { ...baseWiki, readOnly: true } },
+			rightsOn({ a: ['edit'], b: ['delete', 'edit'] }),
+		);
+
+		expect(mocks.get('delete-page')!.enabled).toBe(false);
 	});
 });
 
@@ -353,6 +436,7 @@ describe('reconcileTools — applyWikiSetRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of ['add-wiki', 'remove-wiki']) {
 			expect(mocks.get(name)!.disable).toHaveBeenCalledTimes(1);
@@ -371,6 +455,7 @@ describe('reconcileTools — applyWikiSetRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('add-wiki')!.enable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('remove-wiki')!.disable).not.toHaveBeenCalled();
@@ -388,6 +473,7 @@ describe('reconcileTools — applyWikiSetRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of ['add-wiki', 'remove-wiki']) {
 			expect(mocks.get(name)!.enable).toHaveBeenCalledTimes(1);
@@ -406,6 +492,7 @@ describe('reconcileTools — applyWikiSetRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('remove-wiki')!.enabled).toBe(false);
 
@@ -419,6 +506,7 @@ describe('reconcileTools — applyWikiSetRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('remove-wiki')!.enabled).toBe(true);
 	});
@@ -435,6 +523,7 @@ describe('reconcileTools — applyWikiSetRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('remove-wiki')!.enabled).toBe(true);
 
@@ -448,6 +537,7 @@ describe('reconcileTools — applyWikiSetRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('remove-wiki')!.enabled).toBe(false);
 	});
@@ -466,6 +556,7 @@ describe('reconcileTools — applyListWikisRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('list-wikis')!.disable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('list-wikis')!.enable).not.toHaveBeenCalled();
@@ -483,6 +574,7 @@ describe('reconcileTools — applyListWikisRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('list-wikis')!.disable).toHaveBeenCalledTimes(1);
 	});
@@ -499,6 +591,7 @@ describe('reconcileTools — applyListWikisRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('list-wikis')!.enable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('list-wikis')!.disable).not.toHaveBeenCalled();
@@ -516,6 +609,7 @@ describe('reconcileTools — applyListWikisRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('list-wikis')!.enabled).toBe(false);
 
@@ -529,6 +623,7 @@ describe('reconcileTools — applyListWikisRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('list-wikis')!.enabled).toBe(true);
 	});
@@ -545,6 +640,7 @@ describe('reconcileTools — applyListWikisRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('list-wikis')!.enabled).toBe(true);
 
@@ -558,6 +654,7 @@ describe('reconcileTools — applyListWikisRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('list-wikis')!.enabled).toBe(false);
 	});
@@ -576,6 +673,7 @@ describe('reconcileTools — applyTransportRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of STDIO_ONLY_TOOL_NAMES) {
 			expect(mocks.get(name)!.disable).toHaveBeenCalledTimes(1);
@@ -595,6 +693,7 @@ describe('reconcileTools — applyTransportRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of STDIO_ONLY_TOOL_NAMES) {
 			expect(mocks.get(name)!.enable).toHaveBeenCalledTimes(1);
@@ -614,6 +713,7 @@ describe('reconcileTools — applyTransportRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of STDIO_ONLY_TOOL_NAMES) {
 			expect(mocks.get(name)!.enable).toHaveBeenCalledTimes(1);
@@ -632,6 +732,7 @@ describe('reconcileTools — applyTransportRule', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of NON_WRITE_TOOL_NAMES) {
 			expect(mocks.get(name)!.disable).not.toHaveBeenCalled();
@@ -655,6 +756,7 @@ describe('reconcileTools — AND semantics across rules', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		// create-page is write-gated → disabled.
 		expect(mocks.get('create-page')!.enabled).toBe(false);
@@ -671,6 +773,7 @@ describe('reconcileTools — AND semantics across rules', () => {
 			allowManagement: true,
 			transport: 'stdio',
 			wikiProbe: makeFakeProbe(),
+			userRights: rightsUnknown,
 		};
 		let inFlight = 0;
 		let mostInFlight = 0;
@@ -700,6 +803,7 @@ describe('computeDesiredEnabledState — AND semantics for a single tool affecte
 		allowManagement: true,
 		transport: 'stdio',
 		wikiProbe: makeFakeProbe(),
+		userRights: rightsUnknown,
 	};
 
 	it('disables a tool when one of two affecting rules disallows, regardless of rule order', async () => {
@@ -785,6 +889,7 @@ describe('reconcileTools — applySmwExtensionRule', () => {
 			wikiProbe: makeFakeProbe({}),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('smw-query')!.disable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('smw-list-properties')!.disable).toHaveBeenCalledTimes(1);
@@ -803,6 +908,7 @@ describe('reconcileTools — applySmwExtensionRule', () => {
 			wikiProbe: makeFakeProbe({ 'a:SemanticMediaWiki': true }),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('smw-query')!.enable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('smw-list-properties')!.enable).toHaveBeenCalledTimes(1);
@@ -836,6 +942,7 @@ describe('reconcileTools — applyBucketExtensionRule', () => {
 			wikiProbe: makeFakeProbe({}),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('bucket-query')!.disable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('get-page')!.disable).not.toHaveBeenCalled();
@@ -853,6 +960,7 @@ describe('reconcileTools — applyBucketExtensionRule', () => {
 			wikiProbe: makeFakeProbe({ 'a:Bucket': true }),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('bucket-query')!.enable).toHaveBeenCalledTimes(1);
 	});
@@ -885,6 +993,7 @@ describe('reconcileTools — applyCargoExtensionRule', () => {
 			wikiProbe: makeFakeProbe({}),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('cargo-list-tables')!.disable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('cargo-describe-table')!.disable).toHaveBeenCalledTimes(1);
@@ -904,6 +1013,7 @@ describe('reconcileTools — applyCargoExtensionRule', () => {
 			wikiProbe: makeFakeProbe({ 'a:Cargo': true }),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('cargo-list-tables')!.enable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('cargo-describe-table')!.enable).toHaveBeenCalledTimes(1);
@@ -922,6 +1032,7 @@ describe('reconcileTools — applyCargoExtensionRule', () => {
 			wikiProbe: makeFakeProbe({ 'a:LIBRARIAN': true }),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('cargo-list-tables')!.enable).toHaveBeenCalledTimes(1);
 		expect(mocks.get('cargo-describe-table')!.enable).toHaveBeenCalledTimes(1);
@@ -942,6 +1053,7 @@ describe('reconcileTools — union gating', () => {
 			wikiProbe: makeFakeProbe({ 'other:Cargo': true }),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		for (const name of ['cargo-query', 'cargo-list-tables', 'cargo-describe-table']) {
 			expect(mocks.get(name)!.enable).toHaveBeenCalled();
@@ -960,6 +1072,7 @@ describe('reconcileTools — union gating', () => {
 			wikiProbe: makeFakeProbe({}),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('cargo-query')!.enable).not.toHaveBeenCalled();
 	});
@@ -977,6 +1090,7 @@ describe('reconcileTools — union gating', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('update-page')!.disable).not.toHaveBeenCalled();
 		for (const name of WRITE_TOOL_NAMES) {
@@ -997,6 +1111,7 @@ describe('reconcileTools — union gating', () => {
 			wikiProbe: makeFakeProbe(),
 			extensionPacks: ALL_PACKS,
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 		expect(mocks.get('update-page')!.disable).toHaveBeenCalledTimes(1);
 		for (const name of WRITE_TOOL_NAMES) {
@@ -1043,6 +1158,7 @@ describe('reconcileTools — wikiGateRule', () => {
 			),
 			extensionPacks: [GATED_PACK],
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 	}
 
@@ -1121,6 +1237,7 @@ describe('reconcileTools — wikiGateRule', () => {
 			wikiProbe: makeFakeProbe({ 'a:SemanticMediaWiki': true }),
 			extensionPacks: [SMW_PACK],
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		});
 
 		expect(mocks.get('smw-query')!.disable).not.toHaveBeenCalled();

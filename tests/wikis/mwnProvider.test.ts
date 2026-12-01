@@ -8,6 +8,7 @@ import { CredentialResolutionError } from '../../src/errors/credentialResolution
 import { USER_AGENT } from '../../src/runtime/constants.ts';
 import { withRequestContext, withRequestFields } from '../../src/runtime/requestContext.ts';
 import { createAppState } from '../../src/wikis/state.ts';
+import { signedInAs, wikisSignedInAs } from '../helpers/signedInWiki.ts';
 
 const sample = (name: string): WikiConfig => ({
 	sitename: name,
@@ -39,19 +40,7 @@ function asSent(request: RawRequest): SentRequest {
 	};
 }
 
-// Every part of a successful sign-in in one body, so it answers each request
-// an anonymous, token or bot-password sign-in makes: mwn reads only the part it
-// asked for.
-const SIGNED_IN = {
-	login: { result: 'Success', lgusername: 'Bot' },
-	query: {
-		tokens: { logintoken: 'login-token', csrftoken: 'csrf-token' },
-		general: { legaltitlechars: ' A-Za-z0-9' },
-		namespaces: { '0': { id: 0, name: '', canonical: '' } },
-		namespacealiases: [],
-		userinfo: { rights: [] },
-	},
-};
+const SIGNED_IN = signedInAs([]);
 
 const REFUSED = { error: { code: 'internal_api_error_DBQueryError', info: 'transient' } };
 
@@ -229,15 +218,6 @@ describe('MwnProviderImpl', () => {
 			vi.restoreAllMocks();
 		});
 
-		function authorizationsSent(): (string | undefined)[] {
-			const authorizations: (string | undefined)[] = [];
-			vi.spyOn(Mwn.prototype, 'rawRequest').mockImplementation((async (request: RawRequest) => {
-				authorizations.push(asSent(request).authorization);
-				return { data: SIGNED_IN };
-			}) as never);
-			return authorizations;
-		}
-
 		function providerFor(...keys: string[]): MwnProvider {
 			return createAppState({
 				defaultWiki: keys[0],
@@ -247,7 +227,7 @@ describe('MwnProviderImpl', () => {
 		}
 
 		it('is sent to the wiki it was issued for', async () => {
-			const authorizations = authorizationsSent();
+			const authorizations = wikisSignedInAs([]);
 			const provider = providerFor('home', 'added');
 
 			await withRequestContext({ value: 'USER-TOKEN', wikiKey: 'home' }, () =>
@@ -258,7 +238,7 @@ describe('MwnProviderImpl', () => {
 		});
 
 		it('is not sent to a wiki it was not issued for', async () => {
-			const authorizations = authorizationsSent();
+			const authorizations = wikisSignedInAs([]);
 			const provider = providerFor('home', 'added');
 
 			await withRequestContext({ value: 'USER-TOKEN', wikiKey: 'home' }, () =>

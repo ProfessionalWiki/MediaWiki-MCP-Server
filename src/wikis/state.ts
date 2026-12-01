@@ -1,12 +1,13 @@
 import { Mwn } from 'mwn';
 import type { Config } from '../config/loadConfig.ts';
 import { makeApiRequest } from '../outbound/httpFetch.ts';
-import { getRuntimeToken } from '../runtime/requestContext.ts';
+import { getRuntimeToken, getTokenIssuedFor } from '../runtime/requestContext.ts';
 import { runExecSecret } from './execSecret.ts';
 import { WikiRegistryImpl, type WikiRegistry } from './wikiRegistry.ts';
 import { UploadDirsImpl, type UploadDirs } from './uploadDirs.ts';
 import { MwnProviderImpl, type MwnProvider } from './mwnProvider.ts';
 import { WikiProbeImpl, type WikiProbe } from './wikiProbe.ts';
+import { UserRightsImpl, type UserRights } from './userRights.ts';
 
 export interface AppState {
 	readonly wikiRegistry: WikiRegistry;
@@ -14,6 +15,7 @@ export interface AppState {
 	readonly uploadDirs: UploadDirs;
 	readonly mwnProvider: MwnProvider;
 	readonly wikiProbe: WikiProbe;
+	readonly userRights: UserRights;
 }
 
 export function createAppState(config: Config): AppState {
@@ -32,5 +34,6 @@ export function createAppState(config: Config): AppState {
 		uploadDirs,
 		mwnProvider,
 		wikiProbe,
+		userRights: new UserRightsImpl(mwnProvider, getTokenIssuedFor),
 	};
 }

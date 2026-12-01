@@ -23,6 +23,7 @@ export const deletePage: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'delete page',
+	requiredRights: ['delete'],
 	target: (a) => a.title,
 
 	async handle({ title, comment }, ctx: ToolContext): Promise<CallToolResult> {

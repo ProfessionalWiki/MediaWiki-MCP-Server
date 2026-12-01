@@ -1,7 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { CallWiki, SharedContext } from './context.ts';
-import type { ExtensionPack } from '../tools/extensions/types.ts';
-import { extensionPacks, packToolRefusal } from '../tools/extensions/index.ts';
+import { packRefusal } from '../tools/extensions/index.ts';
 import { standardTools } from '../tools/standardTools.ts';
 import { isWikiScoped } from './wikiArg.ts';
 import { getRuntimeToken } from './requestContext.ts';
@@ -27,20 +26,6 @@ export function isWriteTool(tool: {
 }
 
 const WRITE_TOOL_SET: ReadonlySet<string> = new Set(WRITE_TOOL_NAMES);
-
-// toolName -> the extension pack that provides it.
-const PACK_BY_TOOL: ReadonlyMap<string, ExtensionPack> = ((): ReadonlyMap<
-	string,
-	ExtensionPack
-> => {
-	const map = new Map<string, ExtensionPack>();
-	for (const pack of extensionPacks) {
-		for (const tool of pack.tools) {
-			map.set(tool.name, pack);
-		}
-	}
-	return map;
-})();
 
 /**
  * Verifies a wiki-scoped tool can run against the resolved wiki. Returns an
@@ -102,12 +87,9 @@ export async function checkWikiCapability(
 			);
 		}
 	}
-	const pack = PACK_BY_TOOL.get(toolName);
-	if (pack) {
-		const refusal = packToolRefusal(pack, toolName, await ctx.wikiProbe.inspect(wikiKey), wikiKey);
-		if (refusal !== undefined) {
-			return ctx.format.invalidInput(refusal);
-		}
+	const refusal = await packRefusal(toolName, wikiKey, ctx.wikiProbe);
+	if (refusal !== undefined) {
+		return ctx.format.invalidInput(refusal);
 	}
 	if (WRITE_TOOL_SET.has(toolName)) {
 		if (config.readOnly === true) {

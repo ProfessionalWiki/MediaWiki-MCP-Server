@@ -133,7 +133,9 @@ function emit429RateLimited(req: Request, res: Response, retryAfterSeconds: numb
 	);
 }
 
-// Only tools/call reaches the wiki; a held-open listen stream would keep its token.
+// Only tools/call reaches the wiki for the caller, apart from a signed-in
+// caller's rights, which are cached per token; a held-open listen stream would
+// keep its token.
 function isToolsCallMessage(message: unknown): boolean {
 	return (
 		typeof message === 'object' &&

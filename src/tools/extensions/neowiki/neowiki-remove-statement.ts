@@ -39,6 +39,7 @@ export const neowikiRemoveStatement: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'remove NeoWiki statement',
+	requiredRights: ['edit'],
 	target: (a) => a.id,
 
 	async handle(

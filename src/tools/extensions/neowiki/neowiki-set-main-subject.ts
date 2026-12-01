@@ -35,6 +35,7 @@ export const neowikiSetMainSubject: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'set NeoWiki main subject',
+	requiredRights: ['edit'],
 	target: (a) => a.subjectId ?? '',
 
 	async handle({ title, pageId, subjectId, comment }, ctx: ToolContext): Promise<CallToolResult> {

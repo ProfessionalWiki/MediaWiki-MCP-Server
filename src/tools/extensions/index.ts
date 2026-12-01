@@ -117,5 +117,21 @@ export const extensionPacks: readonly ExtensionPack[] = [
 	wikibasePack,
 ];
 
+const PACK_BY_TOOL: ReadonlyMap<string, ExtensionPack> = new Map(
+	extensionPacks.flatMap((pack) => pack.tools.map((tool) => [tool.name, pack] as const)),
+);
+
+/** Why a pack's tool cannot run on the wiki; undefined when it can, or is no pack's. */
+export async function packRefusal(
+	toolName: string,
+	wikiKey: string,
+	wikiProbe: WikiProbe,
+): Promise<string | undefined> {
+	const pack = PACK_BY_TOOL.get(toolName);
+	return pack === undefined
+		? undefined
+		: packToolRefusal(pack, toolName, await wikiProbe.inspect(wikiKey), wikiKey);
+}
+
 assertWikiGatesNameOwnTools(extensionPacks);
 extensionErrorVocabulary(extensionPacks);

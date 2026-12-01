@@ -39,12 +39,12 @@ Every tool that operates on a wiki accepts an optional `wiki` argument naming th
 | `delete-page` 🔐 | Delete a wiki page. | `Delete pages, revisions, and log entries` |
 | `move-page` 🔐 | Move (rename) a wiki page. | `Create, edit, and move pages` |
 | `protect-page` 🔐 | Protect or unprotect a wiki page. | `Protect and unprotect pages` |
-| `undelete-page` 🔐 | Undelete a wiki page. | `Delete pages, revisions, and log entries` |
-| `update-file` 🔐 | Upload a new revision of an existing file from local disk. | `Upload, replace, and move files` |
-| `update-file-from-url` 🔐 | Upload a new revision of an existing file from a URL. | `Upload, replace, and move files` |
+| `undelete-page` 🔐 | Undelete a wiki page. | `Delete pages, revisions, and log entries` + `Create, edit, and move pages` |
+| `update-file` 🔐 | Upload a new revision of an existing file from local disk. | `Upload, replace, and move files` + `Edit existing pages` |
+| `update-file-from-url` 🔐 | Upload a new revision of an existing file from a URL. | `Upload, replace, and move files` + `Edit existing pages` |
 | `update-page` 🔐 | Update an existing wiki page: overwrite it, add to it, or rewrite one passage of it. | `Edit existing pages` |
-| `upload-file` 🔐 | Upload a file to the wiki from local disk. | `Upload new files` |
-| `upload-file-from-url` 🔐 | Upload a file to the wiki from a URL. | `Upload, replace, and move files` |
+| `upload-file` 🔐 | Upload a file to the wiki from local disk. | `Upload new files` + `Create, edit, and move pages` |
+| `upload-file-from-url` 🔐 | Upload a file to the wiki from a URL. | `Upload new files` + `Create, edit, and move pages` |
 
 #### Wiki management
 
@@ -188,7 +188,7 @@ For the full field reference, env-var substitution, secret sources, change tags,
 
 ## Authentication
 
-Tools marked 🔐 require authentication. Write tools (including extension-pack writes) are refused on a wiki that has `readOnly: true`, and hidden from `tools/list` when every configured wiki has it — see [Deployment](#deployment).
+Tools marked 🔐 require authentication. Write tools (including extension-pack writes) are refused on a wiki that has `readOnly: true`, and hidden from `tools/list` when every configured wiki has it — see [Deployment](#deployment). Over HTTP, a write tool is also hidden from a caller signed in through hosted sign-in or token exchange whose token lacks its user rights.
 
 - **Browser-based OAuth (recommended).** Sign in through a browser tab the first time a tool needs auth. Set `oauth2ClientId` and `oauth2CallbackPort` per wiki — see [docs/configuration.md — OAuth (browser-based)](docs/configuration.md#oauth-browser-based).
 - **Per-request bearer token (HTTP), deprecated.** Each request carries `Authorization: Bearer <token>` and the server forwards it to MediaWiki. Off by default, because an MCP server must not accept tokens that were not issued for it. See [docs/deployment.md — per-request bearer token](docs/deployment.md#per-request-bearer-token-http-transport-deprecated).

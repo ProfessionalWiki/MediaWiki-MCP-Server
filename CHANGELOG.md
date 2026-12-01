@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- Over HTTP, a caller signed in through hosted sign-in or token exchange whose token lacks a write tool's user rights is not offered that tool, and the server's instructions name, per wiki, the write tools the caller lacks the rights for, so that a model asked for one of those actions says the sign-in does not allow it rather than reaching the result another way. The server caches a token's rights for five minutes.
+
 ## [0.23.0] - 2026-12-01
 
 ### Added

@@ -32,6 +32,7 @@ export const createPage: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'create page',
+	requiredRights: ['edit', ['createpage', 'createtalk']],
 	target: (a) => a.title,
 
 	async handle(

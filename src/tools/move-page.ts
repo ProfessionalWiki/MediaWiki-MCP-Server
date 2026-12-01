@@ -41,6 +41,7 @@ export const movePage: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'move page',
+	requiredRights: ['edit', 'move', ['createpage', 'createtalk']],
 	target: (a) => a.fromTitle,
 
 	async handle(args, ctx: ToolContext): Promise<CallToolResult> {

@@ -38,6 +38,7 @@ export const neowikiMoveSubject: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'move NeoWiki subject',
+	requiredRights: ['edit'],
 	target: (a) => a.id,
 
 	async handle({ id, title, pageId, isMain, comment }, ctx: ToolContext): Promise<CallToolResult> {

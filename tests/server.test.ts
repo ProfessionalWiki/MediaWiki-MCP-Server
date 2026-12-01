@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { createServer } from '../src/server.ts';
@@ -7,6 +7,13 @@ import { fakeAuthPolicy } from './helpers/fakeAuthPolicy.ts';
 import type { SharedContext } from '../src/runtime/context.ts';
 import type { WikiProbe } from '../src/wikis/wikiProbe.ts';
 import { neowikiPack } from '../src/tools/extensions/neowiki/index.ts';
+import { rightsEverywhere } from './helpers/fakeUserRights.ts';
+import { wikisSignedInAs } from './helpers/signedInWiki.ts';
+import { fakeLogger } from './helpers/fakeLogger.ts';
+import { metricsOff } from './helpers/metrics.ts';
+import { createAppState } from '../src/wikis/state.ts';
+import { createSharedContext } from '../src/runtime/createContext.ts';
+import { withRequestContext } from '../src/runtime/requestContext.ts';
 
 const wikiConfig = {
 	sitename: 'Test',
@@ -75,6 +82,55 @@ describe('createServer tool offering', () => {
 	});
 });
 
+// The production services, as the HTTP transport builds them, on one wiki.
+function liveContext(): SharedContext {
+	const state = createAppState({
+		defaultWiki: 'local',
+		wikis: {
+			local: {
+				sitename: 'Local',
+				server: 'http://wiki.invalid',
+				articlepath: '/wiki',
+				scriptpath: '/w',
+			},
+		},
+		uploadDirs: [],
+	});
+	return createSharedContext({
+		logger: fakeLogger(),
+		state,
+		auth: fakeAuthPolicy({ transport: 'http' }),
+		metrics: metricsOff(),
+	});
+}
+
+describe('createServer for a caller with a token', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('leaves out a write tool the wiki says the token lacks the rights for', async () => {
+		wikisSignedInAs(['read', 'edit', 'createpage']);
+
+		const names = await withRequestContext({ value: 'signed-in', wikiKey: 'local' }, () =>
+			offeredToolNames(liveContext()),
+		);
+
+		expect(names).toContain('create-page');
+		expect(names).not.toContain('delete-page');
+	});
+
+	it('sends a forwarded token to no wiki', async () => {
+		const authorizations = wikisSignedInAs(['read']);
+
+		await withRequestContext({ value: 'forwarded', wikiKey: null }, () =>
+			offeredToolNames(liveContext()),
+		);
+
+		expect(authorizations).not.toContain('Bearer forwarded');
+	});
+});
+
 function probeFinding(extensions: readonly string[]): WikiProbe {
 	return {
 		inspect: async () => ({ reachable: true, extensions: new Set(extensions) }),
@@ -101,6 +157,14 @@ describe('createServer instructions', () => {
 		);
 
 		expect(instructions).toContain(neowikiPack.instructions);
+	});
+
+	it('names the write tools the caller lacks the rights for', async () => {
+		const instructions = await serverInstructions(
+			fakeContext({ userRights: rightsEverywhere(['edit']) }),
+		);
+
+		expect(instructions).toContain('protect-page');
 	});
 
 	it("leaves out a pack's instructions while no wiki has its extension", async () => {

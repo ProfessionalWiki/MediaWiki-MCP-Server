@@ -28,6 +28,7 @@ export const updateFile: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'update file',
+	requiredRights: ['edit', 'upload', ['reupload', 'reupload-own']],
 	target: (a) => a.title,
 
 	async handle({ filepath, title, comment }, ctx: ToolContext): Promise<CallToolResult> {

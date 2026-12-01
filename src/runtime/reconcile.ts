@@ -2,9 +2,11 @@ import type { RegisteredTool } from '@modelcontextprotocol/server';
 import type { WikiConfig } from '../config/loadConfig.ts';
 import type { WikiRegistry } from '../wikis/wikiRegistry.ts';
 import type { WikiProbe } from '../wikis/wikiProbe.ts';
+import type { UserRights } from '../wikis/userRights.ts';
 import type { ExtensionPack } from '../tools/extensions/types.ts';
 import { WRITE_TOOL_NAMES } from './wikiCapability.ts';
 import { packToolRefusal } from '../tools/extensions/index.ts';
+import { rightsAllow, type RequiredRights } from './requiredRights.ts';
 
 export type Reconcile = () => Promise<void>;
 
@@ -12,6 +14,7 @@ export interface ReconcileDeps {
 	readonly wikiRegistry: WikiRegistry;
 	readonly transport: 'http' | 'stdio';
 	readonly wikiProbe: WikiProbe;
+	readonly userRights: UserRights;
 	readonly extensionPacks: readonly ExtensionPack[];
 	readonly descriptors: readonly DeclaredTool[];
 }
@@ -20,6 +23,7 @@ export interface ReconcileDeps {
 export interface DeclaredTool {
 	readonly name: string;
 	readonly offeredWhen?: (context: ReconcileContext) => boolean;
+	readonly requiredRights?: RequiredRights;
 }
 
 export interface ReconcileContext {
@@ -28,6 +32,7 @@ export interface ReconcileContext {
 	readonly allowManagement: boolean;
 	readonly transport: 'http' | 'stdio';
 	readonly wikiProbe: WikiProbe;
+	readonly userRights: UserRights;
 }
 
 export interface ToolGatingRule {
@@ -52,6 +57,39 @@ function declaredRules(descriptors: readonly DeclaredTool[]): readonly ToolGatin
 		tool.offeredWhen === undefined
 			? []
 			: [{ name: tool.name, affects: [tool.name], isAllowed: tool.offeredWhen }],
+	);
+}
+
+function rightsRules(descriptors: readonly DeclaredTool[]): readonly ToolGatingRule[] {
+	return descriptors.flatMap(({ name, requiredRights }) =>
+		requiredRights === undefined
+			? []
+			: [
+					{
+						name: `rights:${name}`,
+						affects: [name],
+						isAllowed: (c: ReconcileContext) => someWritableWikiGrants(requiredRights, c),
+					},
+				],
+	);
+}
+
+// A caller's rights are known only on the wiki its token was issued for, the
+// one wiki it can write to, so a caller known anywhere is judged there alone.
+async function someWritableWikiGrants(
+	required: RequiredRights,
+	c: ReconcileContext,
+): Promise<boolean> {
+	const judged = await Promise.all(
+		Object.entries(c.allWikis).map(async ([key, wiki]) => ({
+			wiki,
+			rights: await c.userRights.of(key),
+		})),
+	);
+	const known = judged.filter(({ rights }) => rights !== undefined);
+	return (known.length > 0 ? known : judged).some(
+		({ wiki, rights }) =>
+			wiki.readOnly !== true && (rights === undefined || rightsAllow(rights, required)),
 	);
 }
 
@@ -83,6 +121,7 @@ function buildContext(deps: ReconcileDeps): ReconcileContext {
 		allowManagement: deps.wikiRegistry.isManagementAllowed(),
 		transport: deps.transport,
 		wikiProbe: deps.wikiProbe,
+		userRights: deps.userRights,
 	};
 }
 
@@ -122,6 +161,7 @@ export async function reconcileTools(
 	const rules = [
 		...STATIC_RULES,
 		...declaredRules(deps.descriptors),
+		...rightsRules(deps.descriptors),
 		...buildExtensionRules(deps.extensionPacks),
 	];
 	const desired = await computeDesiredEnabledState(tools.keys(), ctx, rules);

@@ -19,6 +19,7 @@ import { fakeLogger } from './fakeLogger.ts';
 import { fakeAuthPolicy } from './fakeAuthPolicy.ts';
 import { StdioSignIn } from '../../src/auth/stdioSignIn.ts';
 import { metricsOff } from './metrics.ts';
+import { rightsUnknown } from './fakeUserRights.ts';
 import type { Transport } from '../../src/runtime/authShape.ts';
 import type { MockMwn } from './mock-mwn.ts';
 
@@ -97,6 +98,7 @@ export function fakeContext(overrides: Partial<ToolContext> = {}): ToolContext {
 		uploadDirs: new UploadDirsImpl([]),
 		wikiCache: { invalidate: throws('wikiCache.invalidate') as never },
 		wikiProbe: probeReporting({}),
+		userRights: rightsUnknown,
 		sections: {
 			list: throws('sections.list') as never,
 			listInSource: throws('sections.listInSource') as never,

@@ -4,6 +4,7 @@ import {
 	getCallerId,
 	getRequestSignal,
 	getRuntimeToken,
+	getTokenIssuedFor,
 	withRequestContext,
 	withRequestFields,
 } from '../../src/runtime/requestContext.ts';
@@ -64,6 +65,18 @@ describe('a runtime token', () => {
 	it('is given to every wiki when the caller forwarded it', () => {
 		runtimeTokenStore.run({ runtimeToken: { value: 'abc', wikiKey: null } }, () => {
 			expect(getRuntimeToken('wiki-b')).toBe('abc');
+		});
+	});
+
+	it('counts as issued for the wiki it names', () => {
+		runtimeTokenStore.run({ runtimeToken: { value: 'abc', wikiKey: 'wiki-a' } }, () => {
+			expect(getTokenIssuedFor('wiki-a')).toBe('abc');
+		});
+	});
+
+	it('counts as issued for no wiki when the caller forwarded it', () => {
+		runtimeTokenStore.run({ runtimeToken: { value: 'abc', wikiKey: null } }, () => {
+			expect(getTokenIssuedFor('wiki-a')).toBeUndefined();
 		});
 	});
 });

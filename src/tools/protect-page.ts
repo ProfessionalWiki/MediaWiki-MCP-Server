@@ -69,6 +69,7 @@ export const protectPage: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'protect page',
+	requiredRights: ['edit', 'protect'],
 	target: (a) => a.title,
 
 	async handle(

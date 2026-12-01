@@ -6,6 +6,7 @@ import { registerAllResources } from './resources/index.ts';
 import { reconcileTools } from './runtime/reconcile.ts';
 import { extensionPacks, packInstructions } from './tools/extensions/index.ts';
 import type { SharedContext } from './runtime/context.ts';
+import { rightsInstructions } from './runtime/requiredRights.ts';
 
 // https://github.com/nodejs/node/issues/51347#issuecomment-2111337854
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- compile-time JSON import; ESM `import ... assert { type: 'json' }` migration is a separate follow-up
@@ -38,12 +39,13 @@ export interface CreateServerOptions {
 	publisher?: ChangePublisher;
 }
 
-// Everything cacheable here changes only when a reconcile pass runs (a wiki is
-// added or removed, or an extension probe flips), and subscribed clients learn
-// of that through listChanged events — the TTL only bounds staleness for
-// clients that poll instead. Private scope: tool and resource lists reflect
-// this deployment's wiki configuration, so a shared cache must not serve one
-// deployment's lists to another behind the same intermediary.
+// Everything cacheable here changes only when a reconcile pass runs. Subscribed
+// clients learn through listChanged events when a wiki is added or removed or
+// an extension probe flips, but not when the caller's rights change; the TTL
+// bounds staleness otherwise. Private scope: tool and resource lists reflect
+// this deployment's wiki configuration and the caller's user rights, so a
+// shared cache must not serve them to another deployment or caller behind the
+// same intermediary.
 const CACHE_HINT = { ttlMs: 60_000, cacheScope: 'private' } as const;
 
 export const createServer = async (
@@ -51,11 +53,14 @@ export const createServer = async (
 	options: CreateServerOptions = {},
 ): Promise<McpServer> => {
 	// The SDK takes instructions only at construction, so this reads the
-	// extensions ahead of the gating pass, from the same cached probe.
-	const instructions = [
-		SERVER_INSTRUCTIONS,
-		...(await packInstructions(extensionPacks, Object.keys(ctx.wikis.getAll()), ctx.wikiProbe)),
-	].join('\n\n');
+	// extensions and the caller's rights ahead of the gating pass, from the same
+	// caches.
+	const wikis = ctx.wikis.getAll();
+	const [packParagraphs, rightsParagraphs] = await Promise.all([
+		packInstructions(extensionPacks, Object.keys(wikis), ctx.wikiProbe),
+		rightsInstructions(allTools, wikis, ctx.userRights, ctx.wikiProbe),
+	]);
+	const instructions = [SERVER_INSTRUCTIONS, ...packParagraphs, ...rightsParagraphs].join('\n\n');
 
 	const server = new McpServer(
 		{
@@ -99,6 +104,7 @@ export const createServer = async (
 			wikiRegistry: ctx.wikis,
 			transport: ctx.auth.transport,
 			wikiProbe: ctx.wikiProbe,
+			userRights: ctx.userRights,
 			extensionPacks,
 			descriptors: allTools,
 		});

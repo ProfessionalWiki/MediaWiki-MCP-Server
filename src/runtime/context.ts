@@ -3,6 +3,7 @@ import type { WikiRegistry } from '../wikis/wikiRegistry.ts';
 import type { UploadDirs } from '../wikis/uploadDirs.ts';
 import type { WikiCache } from '../wikis/wikiCache.ts';
 import type { WikiProbe } from '../wikis/wikiProbe.ts';
+import type { UserRights } from '../wikis/userRights.ts';
 import type { SectionService } from '../services/sectionService.ts';
 import type { EditService } from '../services/editService.ts';
 import type { RevisionNormalizer } from '../services/revisionNormalize.ts';
@@ -27,6 +28,7 @@ export interface SharedContext {
 	readonly uploadDirs: UploadDirs;
 	readonly wikiCache: WikiCache;
 	readonly wikiProbe: WikiProbe;
+	readonly userRights: UserRights;
 	readonly sections: SectionService;
 	readonly revision: RevisionNormalizer;
 	readonly format: ResponseFormatter;

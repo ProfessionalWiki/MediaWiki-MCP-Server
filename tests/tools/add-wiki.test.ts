@@ -19,6 +19,7 @@ import { assertStructuredError, assertStructuredSuccess } from '../helpers/struc
 import { fakeManagementContext } from '../helpers/fakeContext.ts';
 import { addWiki } from '../../src/tools/add-wiki.ts';
 import { dispatch } from '../../src/runtime/dispatcher.ts';
+import { rightsUnknown } from '../helpers/fakeUserRights.ts';
 
 describe('add-wiki', () => {
 	beforeEach(() => {
@@ -146,6 +147,7 @@ describe('add-wiki', () => {
 			} as never,
 			extensionPacks: [],
 			descriptors: allTools,
+			userRights: rightsUnknown,
 		};
 
 		await reconcileTools(tools, deps);

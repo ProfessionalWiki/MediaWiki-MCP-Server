@@ -267,6 +267,10 @@ When writing or updating a tool in these pairs, each side's description should e
 - **`upload-file` vs `update-file`** — create a new file (rejects if the title already exists) vs. upload a new revision of an existing file (rejects if the title does not exist).
 - **`upload-file-from-url` vs `update-file-from-url`** — same pairing for URL-source uploads.
 
+#### User rights
+
+A write tool declares `requiredRights`: the user rights the wiki checks for its usual call, each a right or a list of rights any one of which will do, such as `['createpage', 'createtalk']`. A signed-in caller whose token lacks them is not offered the tool. Leave out a right that only some pages need, such as the one a namespace's protection names; the wiki refuses those calls itself. A test fails while a write tool declares none.
+
 #### Extension-pack tool descriptions
 
 Tools in an extension pack (`src/tools/extensions/<id>/`) are registered only when the configured default wiki has the gate extension installed. Pack-specific overlays on the general description rules:
