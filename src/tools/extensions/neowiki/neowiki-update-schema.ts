@@ -33,7 +33,7 @@ export const neowikiUpdateSchema: Tool<typeof inputSchema> = {
 		openWorldHint: true,
 	},
 	failureVerb: 'update NeoWiki schema',
-	requiredRights: ['edit'],
+	requiredRights: ['edit', 'neowiki-schema-edit'],
 	target: (a) => a.name,
 
 	async handle({ name, comment, ...schema }, ctx: ToolContext): Promise<CallToolResult> {
