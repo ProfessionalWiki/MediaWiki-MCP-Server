@@ -246,6 +246,38 @@ describe('refreshTokens', () => {
 			refreshTokens({ tokenEndpoint, refreshToken: 'r', clientId: 'c' }),
 		).rejects.toMatchObject({ kind: 'invalid_client' });
 	});
+
+	it('throws OAuthFlowError(invalid_grant) on 401 invalid_request (MediaWiki ≤1.45 revoked refresh token)', async () => {
+		// The league/oauth2-server fork MediaWiki 1.39–1.45 ship answers a revoked,
+		// expired or undecryptable refresh token with 401 invalid_request. Treating
+		// it as transient leaves the client retrying a dead token forever.
+		fakeAs = await startFakeAs({
+			token: (_req, res) => {
+				res.status(401).json({
+					error: 'invalid_request',
+					error_description: 'The refresh token is invalid.',
+					hint: 'Token has been revoked',
+					message: 'The refresh token is invalid.',
+				});
+			},
+		});
+		const tokenEndpoint = `${fakeAs.url}/w/rest.php/oauth2/access_token`;
+		await expect(
+			refreshTokens({ tokenEndpoint, refreshToken: 'revoked', clientId: 'c' }),
+		).rejects.toMatchObject({ kind: 'invalid_grant' });
+	});
+
+	it('still treats a 400 invalid_request as transient', async () => {
+		fakeAs = await startFakeAs({
+			token: (_req, res) => {
+				res.status(400).json({ error: 'invalid_request' });
+			},
+		});
+		const tokenEndpoint = `${fakeAs.url}/w/rest.php/oauth2/access_token`;
+		await expect(
+			refreshTokens({ tokenEndpoint, refreshToken: 'r', clientId: 'c' }),
+		).rejects.toMatchObject({ kind: 'transient' });
+	});
 });
 
 describe('confidential client secret', () => {

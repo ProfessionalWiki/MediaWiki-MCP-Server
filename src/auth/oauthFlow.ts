@@ -157,6 +157,13 @@ async function post(endpoint: string, body: Record<string, string>): Promise<Tok
 		if (code === 'invalid_grant') {
 			throw new OAuthFlowError('invalid_grant', 'Token request failed: invalid_grant');
 		}
+		// MediaWiki 1.39–1.45 bundle a fork of league/oauth2-server whose
+		// invalidRefreshToken() answers 401 invalid_request (not 400 invalid_grant)
+		// for a revoked, expired or undecryptable refresh token. It is a dead
+		// credential, not a transient failure.
+		if (code === 'invalid_request' && res.status === 401) {
+			throw new OAuthFlowError('invalid_grant', 'Token request failed: refresh token rejected');
+		}
 		if (code === 'invalid_client') {
 			throw new OAuthFlowError('invalid_client', 'Token request failed: invalid_client');
 		}
