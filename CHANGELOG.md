@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Added
 
-- Over HTTP, the server sends the wiki each caller's address as `X-Forwarded-For`. It reads the address from an incoming `X-Forwarded-For` only when a proxy listed in the new `MCP_TRUSTED_PROXIES` sent it. See [Configure the reverse proxy](docs/deployment.md#configure-the-reverse-proxy).
+- Over HTTP, the server sends the wiki each caller's IP address as `X-Forwarded-For`. It reads the address from an incoming `X-Forwarded-For` only when a proxy listed in the new `MCP_TRUSTED_PROXIES` sent it. See [Configure the reverse proxy](docs/deployment.md#configure-the-reverse-proxy).
 
 ### Fixed
 
