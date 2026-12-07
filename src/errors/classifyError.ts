@@ -45,6 +45,7 @@ const MW_CODE_TO_CATEGORY: Record<string, ErrorCategory> = {
 	readapidenied: 'permission_denied',
 	writeapidenied: 'permission_denied',
 	blocked: 'permission_denied',
+	autoblocked: 'permission_denied',
 	'abusefilter-disallowed': 'permission_denied',
 	'abusefilter-warning': 'permission_denied',
 	// Editing a namespace listed in $wgNamespaceProtection without the required

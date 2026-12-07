@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Fixed
+
+- A write refused because the caller's IP address is autoblocked is reported as `permission_denied` instead of `upstream_failure`.
 - Hosted OAuth proxy: when a wiki on MediaWiki 1.45 or earlier rejects the stored refresh token (for example after its session cache is cleared), the client is told to sign in again instead of looping on a retryable "temporarily unavailable".
 
 ## [0.24.0] - 2026-12-01
