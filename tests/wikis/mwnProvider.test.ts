@@ -374,9 +374,8 @@ describe('MwnProviderImpl', () => {
 
 			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
 
-			expect(wiki.forwardedFor).not.toHaveLength(0);
-			expect(wiki.forwardedFor.map((request) => request.address)).toEqual(
-				wiki.forwardedFor.map(() => '198.51.100.7'),
+			expect(new Set(wiki.forwardedFor.map((request) => request.address))).toEqual(
+				new Set(['198.51.100.7']),
 			);
 		});
 
