@@ -299,22 +299,31 @@ describe('resolveHttpConfig', () => {
 			expect(resolveHttpConfig().trustedProxies).toEqual([]);
 		});
 
-		it('reads addresses and CIDR ranges, comma-separated', () => {
-			vi.stubEnv('MCP_TRUSTED_PROXIES', ' 10.0.0.1 , 172.16.0.0/12,2001:db8::/32,');
-			expect(resolveHttpConfig().trustedProxies).toEqual([
+		it('reads addresses and CIDR ranges, comma-separated, without a warning', () => {
+			vi.stubEnv(
+				'MCP_TRUSTED_PROXIES',
+				' 10.0.0.1 , 172.16.0.0/12,10.0.0.2/32,2001:db8::/32,2001:db8::1/128,',
+			);
+			const config = resolveHttpConfig();
+			expect(config.trustedProxies).toEqual([
 				'10.0.0.1',
 				'172.16.0.0/12',
+				'10.0.0.2/32',
 				'2001:db8::/32',
+				'2001:db8::1/128',
 			]);
+			expect(config.warnings).toEqual([]);
 		});
 
-		it('leaves out, with a warning naming it, an entry that is neither', () => {
-			vi.stubEnv('MCP_TRUSTED_PROXIES', 'caddy,10.0.0.1,10.0.0.0/33');
-			const config = resolveHttpConfig();
-			expect(config.trustedProxies).toEqual(['10.0.0.1']);
-			expect(config.warnings.join('\n')).toContain('caddy');
-			expect(config.warnings.join('\n')).toContain('10.0.0.0/33');
-		});
+		it.each(['caddy', '10.0.0.0/33', '10.0.0.0/8/9', '10.0.0.0/', '0.0.0.0/0', '::/0'])(
+			'leaves out %s with a warning naming it',
+			(entry) => {
+				vi.stubEnv('MCP_TRUSTED_PROXIES', `${entry},10.0.0.1`);
+				const config = resolveHttpConfig();
+				expect(config.trustedProxies).toEqual(['10.0.0.1']);
+				expect(config.warnings.join('\n')).toContain(entry);
+			},
+		);
 	});
 
 	describe('MCP_SESSION_IDLE_TIMEOUT (obsolete)', () => {

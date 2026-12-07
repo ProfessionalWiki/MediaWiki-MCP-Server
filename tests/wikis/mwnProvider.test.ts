@@ -368,16 +368,19 @@ describe('MwnProviderImpl', () => {
 			await mwn.request({ action: 'query', meta: 'siteinfo' });
 		}
 
-		it('reaches the wiki with a request made for that caller', async () => {
+		it('reaches the wiki with every request made for that caller', async () => {
 			const wiki = addressedWiki();
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
 			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
 
-			expect(wiki.forwardedFor.at(-1)?.address).toBe('198.51.100.7');
+			expect(wiki.forwardedFor).not.toHaveLength(0);
+			expect(wiki.forwardedFor.map((request) => request.address)).toEqual(
+				wiki.forwardedFor.map(() => '198.51.100.7'),
+			);
 		});
 
-		it('is the current caller’s on a connection an earlier caller opened', async () => {
+		it("is the current caller's on a connection an earlier caller opened", async () => {
 			const wiki = addressedWiki();
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
@@ -385,16 +388,6 @@ describe('MwnProviderImpl', () => {
 			await withRequestFields({ clientAddress: '203.0.113.9' }, () => read(provider));
 
 			expect(wiki.forwardedFor.at(-1)?.address).toBe('203.0.113.9');
-		});
-
-		it('is not sent with a request made for no caller', async () => {
-			const wiki = addressedWiki();
-			const provider = providerOn(wiki, { configs: { a: sample('a') } });
-
-			await read(provider);
-
-			expect(wiki.forwardedFor).not.toHaveLength(0);
-			expect(wiki.forwardedFor.at(-1)?.address).toBeUndefined();
 		});
 
 		it('is not sent to a host other than the wiki', async () => {

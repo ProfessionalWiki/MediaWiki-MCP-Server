@@ -8,7 +8,10 @@ import { fakeAppDeps } from '../helpers/fakeAppDeps.ts';
 
 // The address a tool call's wiki requests are made for, when the call arrives
 // carrying `forwardedFor` at a server trusting `trustedProxies`.
-async function callerAddress(trustedProxies: string[], forwardedFor: string): Promise<string> {
+async function callerAddress(
+	trustedProxies: string[],
+	forwardedFor: string,
+): Promise<string | undefined> {
 	const { app } = buildApp(
 		fakeAppDeps({
 			trustedProxies,
@@ -35,7 +38,7 @@ async function callerAddress(trustedProxies: string[], forwardedFor: string): Pr
 			params: { name: 'address', arguments: {} },
 		});
 	const message = JSON.parse(/^data: (.*)$/m.exec(res.text)?.[1] ?? '{}');
-	return message.result.content[0].text;
+	return message.result?.content?.[0]?.text;
 }
 
 describe("a caller's address", () => {

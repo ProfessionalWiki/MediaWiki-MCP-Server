@@ -168,9 +168,10 @@ function isAddressOrRange(entry: string): boolean {
 	if (family === 0 || rest.length > 0) {
 		return false;
 	}
+	// Express refuses a /0 range, which would trust every address anyway.
 	return (
 		prefix === undefined ||
-		(/^\d{1,3}$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128))
+		(/^\d{1,3}$/.test(prefix) && Number(prefix) >= 1 && Number(prefix) <= (family === 4 ? 32 : 128))
 	);
 }
 
@@ -184,7 +185,7 @@ function resolveTrustedProxies(): { value: string[]; warnings: string[] } {
 		value: entries.filter(isAddressOrRange),
 		warnings: invalid.map(
 			(entry) =>
-				`MCP_TRUSTED_PROXIES entry "${entry}" is not an IP address or CIDR range; ignoring it`,
+				`MCP_TRUSTED_PROXIES entry "${entry}" is not a usable IP address or CIDR range; ignoring it`,
 		),
 	};
 }
