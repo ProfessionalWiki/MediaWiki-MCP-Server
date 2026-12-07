@@ -78,8 +78,35 @@ const noCommand: typeof runExecSecret = async () => {
 	throw new Error('A credential command ran');
 };
 
+/** The X-Forwarded-For each request reached a wiki with, if any. */
+interface AddressedWiki {
+	createMwn: (options: MwnOptions) => Mwn;
+	forwardedFor: { url?: string; address?: string }[];
+}
+
+// Stubs below mwn's HTTP client rather than at `rawRequest`, so the record is
+// what the wiki receives once the client has added its headers.
+function addressedWiki(): AddressedWiki {
+	const forwardedFor: AddressedWiki['forwardedFor'] = [];
+	return {
+		forwardedFor,
+		createMwn: (options) => {
+			const mwn = new Mwn(options);
+			mwn.axiosInstance.defaults.adapter = async (config) => {
+				const address = config.headers.get('X-Forwarded-For');
+				forwardedFor.push({
+					url: config.url,
+					address: typeof address === 'string' ? address : undefined,
+				});
+				return { data: SIGNED_IN, status: 200, statusText: 'OK', headers: {}, config };
+			};
+			return mwn;
+		},
+	};
+}
+
 function providerOn(
-	wikis: FakeWikis,
+	wikis: Pick<FakeWikis, 'createMwn'>,
 	setup: {
 		configs: Record<string, WikiConfig>;
 		runtimeToken?: string;
@@ -230,7 +257,7 @@ describe('MwnProviderImpl', () => {
 			const authorizations = wikisSignedInAs([]);
 			const provider = providerFor('home', 'added');
 
-			await withRequestContext({ value: 'USER-TOKEN', wikiKey: 'home' }, () =>
+			await withRequestContext({ runtimeToken: { value: 'USER-TOKEN', wikiKey: 'home' } }, () =>
 				provider.get('home'),
 			);
 
@@ -241,7 +268,7 @@ describe('MwnProviderImpl', () => {
 			const authorizations = wikisSignedInAs([]);
 			const provider = providerFor('home', 'added');
 
-			await withRequestContext({ value: 'USER-TOKEN', wikiKey: 'home' }, () =>
+			await withRequestContext({ runtimeToken: { value: 'USER-TOKEN', wikiKey: 'home' } }, () =>
 				provider.get('added'),
 			);
 
@@ -333,6 +360,46 @@ describe('MwnProviderImpl', () => {
 		// Cached and handed to every concurrent caller, so tying it to the first
 		// arrival's cancellation would fail the rest.
 		expect(wikis.requests[0]?.signal?.aborted).toBe(false);
+	});
+
+	describe("a caller's address", () => {
+		async function read(provider: MwnProvider): Promise<void> {
+			const mwn = await provider.get('a');
+			await mwn.request({ action: 'query', meta: 'siteinfo' });
+		}
+
+		it('reaches the wiki with every request made for that caller', async () => {
+			const wiki = addressedWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') } });
+
+			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
+
+			expect(new Set(wiki.forwardedFor.map((request) => request.address))).toEqual(
+				new Set(['198.51.100.7']),
+			);
+		});
+
+		it("is the current caller's on a connection an earlier caller opened", async () => {
+			const wiki = addressedWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') } });
+
+			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
+			await withRequestFields({ clientAddress: '203.0.113.9' }, () => read(provider));
+
+			expect(wiki.forwardedFor.at(-1)?.address).toBe('203.0.113.9');
+		});
+
+		it('is not sent to a host other than the wiki', async () => {
+			const wiki = addressedWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') } });
+
+			await withRequestFields({ clientAddress: '198.51.100.7' }, async () => {
+				const mwn = await provider.get('a');
+				await mwn.rawRequest({ url: 'https://upload.example/a.png', method: 'get' });
+			});
+
+			expect(wiki.forwardedFor.at(-1)).toEqual({ url: 'https://upload.example/a.png' });
+		});
 	});
 
 	describe('lazy exec-backed credentials', () => {

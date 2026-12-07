@@ -282,7 +282,7 @@ export function createMcpRouteHandler(
 			}
 		}
 
-		await withRequestContext(caller.token, () =>
+		await withRequestContext({ runtimeToken: caller.token, clientAddress: req.ip }, () =>
 			// express.json() has drained the stream; GET and DELETE get no body, not its `{}`.
 			nodeHandler(req, res, req.method === 'POST' ? req.body : undefined),
 		);

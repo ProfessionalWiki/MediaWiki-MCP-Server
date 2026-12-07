@@ -294,6 +294,38 @@ describe('resolveHttpConfig', () => {
 		});
 	});
 
+	describe('trustedProxies', () => {
+		it('trusts no proxy when MCP_TRUSTED_PROXIES is unset', () => {
+			expect(resolveHttpConfig().trustedProxies).toEqual([]);
+		});
+
+		it('reads addresses and CIDR ranges, comma-separated, without a warning', () => {
+			vi.stubEnv(
+				'MCP_TRUSTED_PROXIES',
+				' 10.0.0.1 , 172.16.0.0/12,10.0.0.2/32,2001:db8::/32,2001:db8::1/128,',
+			);
+			const config = resolveHttpConfig();
+			expect(config.trustedProxies).toEqual([
+				'10.0.0.1',
+				'172.16.0.0/12',
+				'10.0.0.2/32',
+				'2001:db8::/32',
+				'2001:db8::1/128',
+			]);
+			expect(config.warnings).toEqual([]);
+		});
+
+		it.each(['caddy', '10.1', '10.0.0.0/33', '10.0.0.0/8/9', '10.0.0.0/', '0.0.0.0/0', '::/0'])(
+			'leaves out %s with a warning naming it',
+			(entry) => {
+				vi.stubEnv('MCP_TRUSTED_PROXIES', `${entry},10.0.0.1`);
+				const config = resolveHttpConfig();
+				expect(config.trustedProxies).toEqual(['10.0.0.1']);
+				expect(config.warnings.join('\n')).toContain(entry);
+			},
+		);
+	});
+
 	describe('MCP_SESSION_IDLE_TIMEOUT (obsolete)', () => {
 		it('warns when the obsolete variable is still set', () => {
 			vi.stubEnv('MCP_SESSION_IDLE_TIMEOUT', '900');

@@ -12,7 +12,7 @@ export function wikiAuthorization(mwn: Mwn, url: string | undefined): Record<str
 	return { Authorization: `Bearer ${token}` };
 }
 
-function onOrigin(url: string | undefined, apiUrl: string | undefined): boolean {
+export function onOrigin(url: string | undefined, apiUrl: string | undefined): boolean {
 	if (url === undefined || apiUrl === undefined) {
 		return false;
 	}

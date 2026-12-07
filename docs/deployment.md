@@ -173,7 +173,8 @@ cosign verify ghcr.io/professionalwiki/mediawiki-mcp-server@<digest> \
 4. Pass the `Authorization` and `Host` headers through unchanged, and put no basic auth on these paths. nginx replaces `Host` unless you add `proxy_set_header Host $host;`.
 5. Set `MCP_ALLOWED_HOSTS` on the server to your public hostname, without scheme or port, such as `wiki.example.org`.
 6. If web pages call the server from users' browsers, set `MCP_ALLOWED_ORIGINS` to their origins, such as `https://app.example.org`.
-7. Point an MCP client at `https://wiki.example.org/mcp` and read a page. With sign-in, make an edit: the client opens a browser sign-in, and after consent the edit is made as your account.
+7. To have the wiki see each user's own address, set `MCP_TRUSTED_PROXIES` on the server to your reverse proxy's address as the server sees it, and add the server's address as the wiki sees it to the wiki's [`$wgCdnServersNoPurge`](https://www.mediawiki.org/wiki/Manual:$wgCdnServersNoPurge). The reverse proxy must send `X-Forwarded-For`; nginx sends it only with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. If the server reaches the wiki through a proxy or CDN of the wiki's own, that proxy must keep the server's `X-Forwarded-For` too. Once the wiki trusts the server, an OAuth consumer or bot password restricted to the server's address refuses requests until you widen its allowed IP ranges.
+8. Point an MCP client at `https://wiki.example.org/mcp` and read a page. With sign-in, make an edit: the client opens a browser sign-in, and after consent the edit is made as your account.
 
 Clients on the user's own machine and verified first-party clients sign in without configuration. If another client can't sign in, look for an [`oauth_client_refused`](operations.md#refused-sign-ins) line in the server log: it names the value to allow and the [variable](#hosted-oauth-proxy) to add it to.
 
@@ -186,6 +187,7 @@ Before you let others reach the server, confirm that:
 - No wiki in `config.json` sets `token`, or `username` and `password`. The HTTP transport refuses to start with them, because every caller without a token would act as that one account and no write could be attributed to its author. `MCP_ALLOW_STATIC_FALLBACK=true` accepts that shared identity, and the server names the affected wikis in a warning at startup.
 - `MCP_ALLOW_BEARER_PASSTHROUGH` is unset; see [Per-request bearer token](#per-request-bearer-token-http-transport-deprecated).
 - `MCP_TRUSTED_HOSTS` lists only hosts you control.
+- `MCP_TRUSTED_PROXIES` lists only your reverse proxy and backend: a listed address can give any address as the caller's.
 - Uploads stay off unless you need them: `upload-file` is disabled until you list directories in `uploadDirs` or `MCP_UPLOAD_DIRS`; see [upload directories](configuration.md#upload-directories).
 - Your reverse proxy and error tracking keep request headers and raw error objects out of their logs: they can carry users' tokens.
 - `MCP_OAUTH_JWT_SIGNING_KEY` is stored as a secret: it decrypts the state file, which holds every signed-in user's wiki token.
@@ -236,6 +238,8 @@ Send `access_token` as `Authorization: Bearer` to `MCP_PUBLIC_URL`, cache it per
 | 401 | `invalid_client` | The assertion fails a check |
 | 503 | `temporarily_unavailable` | The wiki could not check the token |
 
+To have the wiki see each user's own address, send it as `X-Forwarded-For` alongside the user's `access_token`, add the backend's address to `MCP_TRUSTED_PROXIES`, and set up the wiki as in [Configure the reverse proxy](#configure-the-reverse-proxy). A reverse proxy between the backend and the server must keep that header: Caddy and Traefik replace it for addresses they do not trust.
+
 ## Reference
 
 ### Environment variables
@@ -254,6 +258,7 @@ These apply when you self-host the HTTP transport. Variables common to every set
 | `MCP_ALLOWED_HOSTS` | auto on localhost | Comma-separated Host-header allowlist. See [Host and Origin matching](#host-and-origin-matching). |
 | `MCP_ALLOWED_ORIGINS` | auto on localhost | Comma-separated `Origin`-header allowlist. See [Host and Origin matching](#host-and-origin-matching). |
 | `MCP_TRUSTED_HOSTS` | unset | Comma-separated **outbound** SSRF-guard exemptions for internal destinations (e.g. `mediawiki.svc`). See [Outbound SSRF guard](#outbound-ssrf-guard). |
+| `MCP_TRUSTED_PROXIES` | unset | Comma-separated IP addresses or CIDR ranges of the reverse proxies and [backends](#exchanging-wiki-tokens-from-a-backend) whose `X-Forwarded-For` gives the caller's address; for any other connection, it is the connecting address. The server sends the caller's address to the wiki as `X-Forwarded-For`. See [Configure the reverse proxy](#configure-the-reverse-proxy). |
 | `MCP_ALLOW_STATIC_FALLBACK` | unset | Allow HTTP startup when a wiki has static credentials, making them a shared fallback identity. See [Security checklist](#security-checklist). |
 | `MCP_ALLOW_BEARER_PASSTHROUGH` | unset | Deprecated. Forward a caller's `Authorization` header to MediaWiki as that caller. Without it such a request is refused with `401`. See [Per-request bearer token](#per-request-bearer-token-http-transport-deprecated). |
 | `MCP_RATE_LIMIT` | `30` | Sustained `tools/call` per second per authenticated caller. `0` disables rate limiting. See [Rate limiting](#rate-limiting). |

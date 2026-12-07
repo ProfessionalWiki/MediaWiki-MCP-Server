@@ -4,6 +4,7 @@ import { callDeadline, WIKI_CONNECT_TIMEOUT_MS } from '../runtime/callDeadline.t
 import { withCallBounds } from './abortableMwn.ts';
 import type { ExecSecret, WikiConfig } from '../config/loadConfig.ts';
 import { redactAuthorizationHeader, wrapMwnErrors } from './mwnErrorSanitizer.ts';
+import { forwardCallerAddress } from './callerAddress.ts';
 import type { WikiRegistry } from './wikiRegistry.ts';
 
 export interface MwnProvider {
@@ -125,6 +126,7 @@ export class MwnProviderImpl implements MwnProvider {
 		}
 
 		const instance = this.createMwn(options);
+		forwardCallerAddress(instance);
 		try {
 			// `Mwn.init` constructs and signs in in one step, leaving nowhere to
 			// bound three round-trips that each fund a fresh retry ladder. The

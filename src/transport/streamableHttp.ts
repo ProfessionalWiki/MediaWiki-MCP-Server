@@ -356,6 +356,7 @@ export interface BuildAppDeps {
 	// resolveMcpOriginValidation.
 	allowedOrigins: readonly string[];
 	maxRequestBody: string;
+	trustedProxies: readonly string[];
 	// Limits tools/call per caller; omitted when disabled (MCP_RATE_LIMIT=0).
 	rateLimiter?: RateLimiter;
 	metrics: Metrics;
@@ -386,6 +387,7 @@ export function buildApp(deps: BuildAppDeps): BuiltApp {
 		allowedHosts,
 		allowedOrigins,
 		maxRequestBody,
+		trustedProxies,
 		rateLimiter,
 		metrics,
 	} = deps;
@@ -404,6 +406,7 @@ export function buildApp(deps: BuildAppDeps): BuiltApp {
 	}
 
 	const app = express();
+	app.set('trust proxy', trustedProxies);
 	// The type predicate must match the SDK's own, or a Content-Type it accepts
 	// but body-parser's default matcher rejects (`application/json;`) arrives
 	// unparsed: the handler then reads the raw stream while req.body is undefined,
@@ -552,8 +555,16 @@ export function startHttpServer(): void {
 			: null;
 	const auth = readAuthPolicy(process.env, 'http', hostedProxy, null);
 
-	const { host, port, allowedHosts, allowedOrigins, maxRequestBody, rateLimit, warnings } =
-		resolveHttpConfig();
+	const {
+		host,
+		port,
+		allowedHosts,
+		allowedOrigins,
+		maxRequestBody,
+		rateLimit,
+		trustedProxies,
+		warnings,
+	} = resolveHttpConfig();
 	const deployment = checkHttpDeployment({
 		wikis: state.wikiRegistry.getAll(),
 		defaultWikiKey,
@@ -598,6 +609,7 @@ export function startHttpServer(): void {
 		allowedHosts,
 		allowedOrigins,
 		maxRequestBody,
+		trustedProxies,
 		rateLimiter: rateLimit ? createRateLimiter(rateLimit) : undefined,
 		metrics,
 	});

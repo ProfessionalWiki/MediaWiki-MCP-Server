@@ -414,7 +414,7 @@ describe('transport-emitted JSON-RPC error codes', () => {
 describe('withRequestContext', () => {
 	it('propagates the bearer token into the async store', async () => {
 		let observedToken: string | undefined;
-		await withRequestContext({ value: 'tok123', wikiKey: null }, async () => {
+		await withRequestContext({ runtimeToken: { value: 'tok123', wikiKey: null } }, async () => {
 			observedToken = getRuntimeToken('any-wiki');
 		});
 		expect(observedToken).toBe('tok123');
@@ -422,7 +422,7 @@ describe('withRequestContext', () => {
 
 	it('leaves the store tokenless when no bearer is supplied', async () => {
 		let observedToken: string | undefined;
-		await withRequestContext(undefined, async () => {
+		await withRequestContext({}, async () => {
 			observedToken = getRuntimeToken('any-wiki');
 		});
 		expect(observedToken).toBeUndefined();
