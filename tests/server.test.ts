@@ -112,8 +112,9 @@ describe('createServer for a caller with a token', () => {
 	it('leaves out a write tool the wiki says the token lacks the rights for', async () => {
 		wikisSignedInAs(['read', 'edit', 'createpage']);
 
-		const names = await withRequestContext({ value: 'signed-in', wikiKey: 'local' }, () =>
-			offeredToolNames(liveContext()),
+		const names = await withRequestContext(
+			{ runtimeToken: { value: 'signed-in', wikiKey: 'local' } },
+			() => offeredToolNames(liveContext()),
 		);
 
 		expect(names).toContain('create-page');
@@ -123,7 +124,7 @@ describe('createServer for a caller with a token', () => {
 	it('sends a forwarded token to no wiki', async () => {
 		const authorizations = wikisSignedInAs(['read']);
 
-		await withRequestContext({ value: 'forwarded', wikiKey: null }, () =>
+		await withRequestContext({ runtimeToken: { value: 'forwarded', wikiKey: null } }, () =>
 			offeredToolNames(liveContext()),
 		);
 

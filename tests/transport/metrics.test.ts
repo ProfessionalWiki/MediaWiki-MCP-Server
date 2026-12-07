@@ -132,6 +132,7 @@ describe('GET /metrics — served by buildApp', () => {
 			host: '127.0.0.1',
 			allowedOrigins: [],
 			maxRequestBody: '1mb',
+			trustedProxies: [],
 			metrics: metricsOff(),
 			...overrides,
 		};

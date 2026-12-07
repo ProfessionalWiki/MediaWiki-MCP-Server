@@ -31,6 +31,7 @@ export function fakeAppDeps(overrides: Partial<BuildAppDeps> = {}): BuildAppDeps
 		allowedHosts: undefined,
 		allowedOrigins: [],
 		maxRequestBody: '1mb',
+		trustedProxies: [],
 		metrics: metricsOff(),
 		...overrides,
 	};

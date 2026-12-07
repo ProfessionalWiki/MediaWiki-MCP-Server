@@ -294,6 +294,29 @@ describe('resolveHttpConfig', () => {
 		});
 	});
 
+	describe('trustedProxies', () => {
+		it('trusts no proxy when MCP_TRUSTED_PROXIES is unset', () => {
+			expect(resolveHttpConfig().trustedProxies).toEqual([]);
+		});
+
+		it('reads addresses and CIDR ranges, comma-separated', () => {
+			vi.stubEnv('MCP_TRUSTED_PROXIES', ' 10.0.0.1 , 172.16.0.0/12,2001:db8::/32,');
+			expect(resolveHttpConfig().trustedProxies).toEqual([
+				'10.0.0.1',
+				'172.16.0.0/12',
+				'2001:db8::/32',
+			]);
+		});
+
+		it('leaves out, with a warning naming it, an entry that is neither', () => {
+			vi.stubEnv('MCP_TRUSTED_PROXIES', 'caddy,10.0.0.1,10.0.0.0/33');
+			const config = resolveHttpConfig();
+			expect(config.trustedProxies).toEqual(['10.0.0.1']);
+			expect(config.warnings.join('\n')).toContain('caddy');
+			expect(config.warnings.join('\n')).toContain('10.0.0.0/33');
+		});
+	});
+
 	describe('MCP_SESSION_IDLE_TIMEOUT (obsolete)', () => {
 		it('warns when the obsolete variable is still set', () => {
 			vi.stubEnv('MCP_SESSION_IDLE_TIMEOUT', '900');

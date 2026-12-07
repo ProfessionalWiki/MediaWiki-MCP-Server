@@ -96,7 +96,7 @@ describe('the caller id', () => {
 describe('withRequestFields', () => {
 	it('merges onto an existing context without dropping fields', async () => {
 		const signal = new AbortController().signal;
-		await withRequestContext({ value: 'tok', wikiKey: null }, async () => {
+		await withRequestContext({ runtimeToken: { value: 'tok', wikiKey: null } }, async () => {
 			await withRequestFields({ signal }, async () => {
 				expect(getRequestSignal()).toBe(signal);
 				expect(getRuntimeToken('de.wikipedia.org')).toBe('tok');

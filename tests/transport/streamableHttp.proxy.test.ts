@@ -360,7 +360,7 @@ describe('hosted OAuth proxy — end-to-end (real buildApp routes)', () => {
 			metrics: deps.metrics,
 		});
 
-		const writeResult = await withRequestContext(undefined, () =>
+		const writeResult = await withRequestContext({}, () =>
 			checkWikiCapability('update-page', callWiki(ctx, 'test'), ctx),
 		);
 		expect(writeResult).toBeDefined();
@@ -371,7 +371,7 @@ describe('hosted OAuth proxy — end-to-end (real buildApp routes)', () => {
 
 		// A read-only tool (e.g. get-page) is NOT a write tool, so it passes the
 		// capability guard anonymously (returns undefined = proceed).
-		const readResult = await withRequestContext(undefined, () =>
+		const readResult = await withRequestContext({}, () =>
 			checkWikiCapability('get-page', callWiki(ctx, 'test'), ctx),
 		);
 		expect(readResult).toBeUndefined();

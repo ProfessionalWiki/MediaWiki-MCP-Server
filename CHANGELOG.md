@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- Over HTTP, the server sends the wiki each caller's address as `X-Forwarded-For`. It reads the address from an incoming `X-Forwarded-For` only when a proxy listed in the new `MCP_TRUSTED_PROXIES` sent it. See [Configure the reverse proxy](docs/deployment.md#configure-the-reverse-proxy).
+
 ### Fixed
 
 - A write refused because the caller's IP address is autoblocked is reported as `permission_denied` instead of `upstream_failure`.

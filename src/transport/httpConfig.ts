@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type { RateLimitSettings } from './rateLimit.ts';
 
 export interface HttpConfig {
@@ -11,6 +12,8 @@ export interface HttpConfig {
 	maxRequestBody: string;
 	// null when the operator disabled rate limiting with MCP_RATE_LIMIT=0.
 	rateLimit: RateLimitSettings | null;
+	// Addresses and CIDR ranges whose X-Forwarded-For names the caller.
+	trustedProxies: string[];
 	warnings: string[];
 }
 
@@ -159,12 +162,40 @@ function resolveRateLimit(): { value: RateLimitSettings | null; warnings: string
 	};
 }
 
+function isAddressOrRange(entry: string): boolean {
+	const [address, prefix, ...rest] = entry.split('/');
+	const family = isIP(address);
+	if (family === 0 || rest.length > 0) {
+		return false;
+	}
+	return (
+		prefix === undefined ||
+		(/^\d{1,3}$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128))
+	);
+}
+
+function resolveTrustedProxies(): { value: string[]; warnings: string[] } {
+	const entries = (process.env.MCP_TRUSTED_PROXIES ?? '')
+		.split(',')
+		.map((entry) => entry.trim())
+		.filter((entry) => entry !== '');
+	const invalid = entries.filter((entry) => !isAddressOrRange(entry));
+	return {
+		value: entries.filter(isAddressOrRange),
+		warnings: invalid.map(
+			(entry) =>
+				`MCP_TRUSTED_PROXIES entry "${entry}" is not an IP address or CIDR range; ignoring it`,
+		),
+	};
+}
+
 export function resolveHttpConfig(): HttpConfig {
 	const host = resolveHost();
 	const port = resolvePort();
 	const body = resolveMaxRequestBody();
 	const rateLimit = resolveRateLimit();
-	const warnings: string[] = [...rateLimit.warnings];
+	const trustedProxies = resolveTrustedProxies();
+	const warnings: string[] = [...rateLimit.warnings, ...trustedProxies.warnings];
 	if (body.warning) {
 		warnings.push(body.warning);
 	}
@@ -184,6 +215,7 @@ export function resolveHttpConfig(): HttpConfig {
 		allowedOrigins: resolveAllowedOrigins(host, port),
 		maxRequestBody: body.value,
 		rateLimit: rateLimit.value,
+		trustedProxies: trustedProxies.value,
 		warnings,
 	};
 }

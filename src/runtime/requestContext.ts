@@ -14,6 +14,8 @@ export interface RuntimeToken {
 
 interface RequestContext {
 	runtimeToken?: RuntimeToken;
+	/** The address of the caller the request acts for, when it came over HTTP. */
+	clientAddress?: string;
 	signal?: AbortSignal;
 	deadline?: CallDeadline;
 }
@@ -38,6 +40,10 @@ export function getTokenIssuedFor(wikiKey: string): string | undefined {
 	return token?.wikiKey === wikiKey ? token.value : undefined;
 }
 
+export function getClientAddress(): string | undefined {
+	return runtimeTokenStore.getStore()?.clientAddress;
+}
+
 /** The caller's identity for telemetry: a digest of its token, never the token. */
 export function getCallerId(): string {
 	return hashCaller(runtimeTokenStore.getStore()?.runtimeToken?.value);
@@ -58,10 +64,10 @@ export function getRequestDeadline(): CallDeadline | undefined {
 }
 
 export function withRequestContext<T>(
-	runtimeToken: RuntimeToken | undefined,
+	context: Pick<RequestContext, 'runtimeToken' | 'clientAddress'>,
 	fn: () => Promise<T>,
 ): Promise<T> {
-	return runtimeTokenStore.run({ runtimeToken }, fn);
+	return runtimeTokenStore.run(context, fn);
 }
 
 // Merges `fields` onto the current context (or an empty one) rather than
