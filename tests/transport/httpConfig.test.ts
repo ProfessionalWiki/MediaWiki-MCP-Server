@@ -315,7 +315,7 @@ describe('resolveHttpConfig', () => {
 			expect(config.warnings).toEqual([]);
 		});
 
-		it.each(['caddy', '10.0.0.0/33', '10.0.0.0/8/9', '10.0.0.0/', '0.0.0.0/0', '::/0'])(
+		it.each(['caddy', '10.1', '10.0.0.0/33', '10.0.0.0/8/9', '10.0.0.0/', '0.0.0.0/0', '::/0'])(
 			'leaves out %s with a warning naming it',
 			(entry) => {
 				vi.stubEnv('MCP_TRUSTED_PROXIES', `${entry},10.0.0.1`);

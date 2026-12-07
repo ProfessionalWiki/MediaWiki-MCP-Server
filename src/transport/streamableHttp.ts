@@ -406,7 +406,7 @@ export function buildApp(deps: BuildAppDeps): BuiltApp {
 	}
 
 	const app = express();
-	app.set('trust proxy', [...trustedProxies]);
+	app.set('trust proxy', trustedProxies);
 	// The type predicate must match the SDK's own, or a Content-Type it accepts
 	// but body-parser's default matcher rejects (`application/json;`) arrives
 	// unparsed: the handler then reads the raw stream while req.body is undefined,
