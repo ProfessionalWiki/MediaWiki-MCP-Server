@@ -18,6 +18,7 @@ interface RawUserinfo {
 	id: number;
 	name: string;
 	anon?: boolean;
+	temp?: boolean;
 	groups?: string[];
 	rights?: string[];
 }
@@ -30,6 +31,7 @@ interface WhoamiResult {
 	id: number;
 	username?: string;
 	anonymous: boolean;
+	temporary: boolean;
 	groups: string[];
 	rights?: string[];
 }
@@ -37,7 +39,7 @@ interface WhoamiResult {
 export const whoami: Tool<typeof inputSchema> = {
 	name: 'whoami',
 	description:
-		'Returns the identity the current session is authenticated as on the targeted wiki: the username (none for an anonymous session), whether the session is anonymous (no user is logged in), and the user groups it belongs to. Set includeRights to also return the full list of user rights. Use to confirm who edits and uploads will be attributed to before writing — for example, to resolve your own username before building a title under your own user namespace (User:<username>/…). Reports anonymous access rather than failing when the session has no credentials. For which wikis have stored OAuth tokens and their scopes, use oauth-status instead.',
+		'Returns the identity the current session is authenticated as on the targeted wiki: the username (none for an anonymous session), whether the session is anonymous (no user is logged in), whether the account is temporary (one the wiki created for a logged-out editor), and the user groups it belongs to. Set includeRights to also return the full list of user rights. Use to confirm who edits and uploads will be attributed to before writing — for example, to resolve your own username before building a title under your own user namespace (User:<username>/…). Reports anonymous access rather than failing when the session has no credentials. For which wikis have stored OAuth tokens and their scopes, use oauth-status instead.',
 	inputSchema,
 	annotations: {
 		title: 'Who am I',
@@ -71,6 +73,7 @@ export const whoami: Tool<typeof inputSchema> = {
 			// An anonymous session is named by the IP address the wiki sees, which can be the caller's.
 			...(anonymous ? {} : { username: userinfo.name }),
 			anonymous,
+			temporary: userinfo.temp === true,
 			groups: userinfo.groups ?? [],
 		};
 		if (args.includeRights === true) {

@@ -33,6 +33,7 @@ describe('whoami', () => {
 		expect(data.id).toBe(12345);
 		expect(data.username).toBe('Alistair3149');
 		expect(data.anonymous).toBe(false);
+		expect(data.temporary).toBe(false);
 		expect(data.groups).toEqual(['*', 'user', 'autoconfirmed', 'sysop']);
 		expect(data.rights).toBeUndefined();
 		expect(data.wiki).toBe('test-wiki');
@@ -66,6 +67,21 @@ describe('whoami', () => {
 		const result = await dispatch(whoami, ctx)({} as never);
 
 		expect(JSON.stringify(result)).not.toContain('203.0.113.5');
+	});
+
+	it('reports a temporary account by its name', async () => {
+		const request = vi
+			.fn()
+			.mockResolvedValue(
+				userinfoResponse({ id: 678, name: '~2026-12345-6', temp: true, groups: ['*', 'temp'] }),
+			);
+		const ctx = ctxWith(request);
+
+		const data = assertStructuredData(await dispatch(whoami, ctx)({} as never));
+
+		expect(data.username).toBe('~2026-12345-6');
+		expect(data.anonymous).toBe(false);
+		expect(data.temporary).toBe(true);
 	});
 
 	it('includes rights and requests them only when includeRights is true', async () => {
