@@ -86,20 +86,25 @@ describe('cookieJarPerCaller', () => {
 		expect(await sentFor(jar, '198.51.100.3')).toBe('session=third');
 	});
 
-	it("forgets a caller's cookies once they go unused for the idle time", async () => {
+	it("keeps a caller's cookies while each use comes within the idle time of the last", async () => {
 		const clock = fakeClock(0);
 		const jar = cookieJarPerCaller(ROOMY, clock.now);
 		await setFor(jar, '198.51.100.1', 'session=first');
 
 		clock.advance(59_999);
-		const withinIdleTime = await sentFor(jar, '198.51.100.1');
+		await sentFor(jar, '198.51.100.1');
 		clock.advance(59_999);
-		const withinIdleTimeOfLastUse = await sentFor(jar, '198.51.100.1');
-		clock.advance(60_000);
-		const afterIdleTime = await sentFor(jar, '198.51.100.1');
 
-		expect(withinIdleTime).toBe('session=first');
-		expect(withinIdleTimeOfLastUse).toBe('session=first');
-		expect(afterIdleTime).toBe('');
+		expect(await sentFor(jar, '198.51.100.1')).toBe('session=first');
+	});
+
+	it("forgets a caller's cookies once they go unused for the idle time", async () => {
+		const clock = fakeClock(0);
+		const jar = cookieJarPerCaller(ROOMY, clock.now);
+		await setFor(jar, '198.51.100.1', 'session=first');
+
+		clock.advance(60_000);
+
+		expect(await sentFor(jar, '198.51.100.1')).toBe('');
 	});
 });

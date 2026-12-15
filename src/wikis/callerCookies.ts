@@ -21,19 +21,6 @@ interface KeptCookies {
 
 type Done = (error: Error | null) => void;
 
-// A caller over HTTP has no identity the server can recognise but its address,
-// and one user typically holds a whole IPv6 /64.
-function callerKey(address: string): string {
-	if (!ipaddr.isValid(address)) {
-		return address;
-	}
-	const ip = ipaddr.process(address);
-	if (ip instanceof ipaddr.IPv6) {
-		return `${ipaddr.IPv6.networkAddressFromCIDR(`${ip.toString()}/64`).toString()}/64`;
-	}
-	return ip.toString();
-}
-
 class CookiesPerCaller extends Store {
 	private readonly forNoCaller = new MemoryCookieStore();
 	// In the order the callers were last used, so the first is the one unused longest.
@@ -94,6 +81,7 @@ class CookiesPerCaller extends Store {
 		if (address === undefined) {
 			return this.forNoCaller;
 		}
+
 		const caller = callerKey(address);
 		const at = this.now();
 		const kept = this.byCaller.get(caller);
@@ -106,6 +94,7 @@ class CookiesPerCaller extends Store {
 			}
 			return kept.store;
 		}
+
 		this.byCaller.delete(caller);
 		const store = new MemoryCookieStore();
 		if (writing) {
@@ -128,6 +117,19 @@ class CookiesPerCaller extends Store {
 	private fresh(kept: KeptCookies, at: number): boolean {
 		return at - kept.usedAt < this.limits.idleMs;
 	}
+}
+
+// A caller over HTTP has no identity the server can recognise but its address,
+// and one user typically holds a whole IPv6 /64.
+function callerKey(address: string): string {
+	if (!ipaddr.isValid(address)) {
+		return address;
+	}
+	const ip = ipaddr.process(address);
+	if (ip instanceof ipaddr.IPv6) {
+		return `${ipaddr.IPv6.networkAddressFromCIDR(`${ip.toString()}/64`).toString()}/64`;
+	}
+	return ip.toString();
 }
 
 /**
