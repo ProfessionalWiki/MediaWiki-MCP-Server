@@ -75,10 +75,8 @@ export const whoami: Tool<typeof inputSchema> = {
 			anonymous,
 			temporary: userinfo.temp === true,
 			groups: userinfo.groups ?? [],
+			...(args.includeRights === true ? { rights: userinfo.rights ?? [] } : {}),
 		};
-		if (args.includeRights === true) {
-			result.rights = userinfo.rights ?? [];
-		}
 
 		return ctx.format.ok(result);
 	},
