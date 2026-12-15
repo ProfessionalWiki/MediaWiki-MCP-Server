@@ -13,6 +13,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # mwn types its cookie jar as tough-cookie 4's, so these move with mwn.
+      - dependency-name: "tough-cookie"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/tough-cookie"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
