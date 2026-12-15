@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Fixed
+
+- Over HTTP, the server keeps no cookies for callers without a token on a wiki it has no credentials for, so a session the wiki starts for one of them, such as the temporary account an anonymous edit creates, no longer carries over to the next.
+
 ## [0.25.0] - 2026-12-07
 
 ### Added

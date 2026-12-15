@@ -110,7 +110,7 @@ describe('GET /metrics — served by buildApp', () => {
 	function deps(overrides: Partial<BuildAppDeps>): BuildAppDeps {
 		return {
 			state: {
-				...createAppState({
+				...createAppState('http', {
 					defaultWiki: 'test',
 					wikis: {
 						test: {

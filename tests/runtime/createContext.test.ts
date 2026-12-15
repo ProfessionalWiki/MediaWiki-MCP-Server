@@ -44,7 +44,7 @@ function contextOverStubbedBot(): {
 function contextHandingOut(instance: () => unknown): SharedContext {
 	const provider = { get: async (): Promise<unknown> => instance() };
 	const state = {
-		...createAppState(testConfig),
+		...createAppState('stdio', testConfig),
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- stub covering only the surface under test
 		mwnProvider: provider as unknown as AppState['mwnProvider'],
 	};
@@ -64,7 +64,7 @@ async function botRightInOneCall(ctx: SharedContext): Promise<boolean | undefine
 
 describe('createSharedContext', () => {
 	it('populates all SharedContext fields', () => {
-		const state = createAppState(testConfig);
+		const state = createAppState('stdio', testConfig);
 		const metrics = metricsOff();
 		const ctx = createSharedContext({
 			logger,

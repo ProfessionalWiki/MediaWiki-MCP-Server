@@ -8,6 +8,7 @@ import { CredentialResolutionError } from '../../src/errors/credentialResolution
 import { USER_AGENT } from '../../src/runtime/constants.ts';
 import { withRequestContext, withRequestFields } from '../../src/runtime/requestContext.ts';
 import { createAppState } from '../../src/wikis/state.ts';
+import type { Transport } from '../../src/runtime/authShape.ts';
 import { signedInAs, wikisSignedInAs } from '../helpers/signedInWiki.ts';
 
 const sample = (name: string): WikiConfig => ({
@@ -105,12 +106,43 @@ function addressedWiki(): AddressedWiki {
 	};
 }
 
+/** The Cookie header each request reached the wiki with. */
+interface SessionWiki {
+	createMwn: (options: MwnOptions) => Mwn;
+	cookies: (string | undefined)[];
+}
+
+// Starts a session with every answer, and stubs below mwn's HTTP client, so the
+// record shows what the client sends back.
+function sessionWiki(): SessionWiki {
+	const cookies: SessionWiki['cookies'] = [];
+	return {
+		cookies,
+		createMwn: (options) => {
+			const mwn = new Mwn(options);
+			mwn.axiosInstance.defaults.adapter = async (config) => {
+				const cookie = config.headers.get('Cookie');
+				cookies.push(typeof cookie === 'string' ? cookie : undefined);
+				return {
+					data: SIGNED_IN,
+					status: 200,
+					statusText: 'OK',
+					headers: { 'set-cookie': ['wiki_session=started; Path=/'] },
+					config,
+				};
+			};
+			return mwn;
+		},
+	};
+}
+
 function providerOn(
 	wikis: Pick<FakeWikis, 'createMwn'>,
 	setup: {
 		configs: Record<string, WikiConfig>;
 		runtimeToken?: string;
 		command?: typeof runExecSecret;
+		transport?: Transport;
 	},
 ): MwnProvider {
 	return new MwnProviderImpl(
@@ -118,6 +150,7 @@ function providerOn(
 		() => setup.runtimeToken,
 		wikis.createMwn,
 		setup.command ?? noCommand,
+		setup.transport ?? 'stdio',
 	);
 }
 
@@ -246,7 +279,7 @@ describe('MwnProviderImpl', () => {
 		});
 
 		function providerFor(...keys: string[]): MwnProvider {
-			return createAppState({
+			return createAppState('http', {
 				defaultWiki: keys[0],
 				wikis: Object.fromEntries(keys.map((key) => [key, sample(key)])),
 				uploadDirs: [],
@@ -399,6 +432,45 @@ describe('MwnProviderImpl', () => {
 			});
 
 			expect(wiki.forwardedFor.at(-1)).toEqual({ url: 'https://upload.example/a.png' });
+		});
+	});
+
+	describe('a session the wiki starts', () => {
+		async function read(provider: MwnProvider): Promise<void> {
+			const mwn = await provider.get('a');
+			await mwn.request({ action: 'query', meta: 'siteinfo' });
+		}
+
+		it('is not sent back for the next caller without a token over HTTP', async () => {
+			const wiki = sessionWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') }, transport: 'http' });
+
+			await read(provider);
+			await read(provider);
+
+			expect(wiki.cookies.at(-1)).toBeUndefined();
+		});
+
+		it('is kept over stdio, where the server has one caller', async () => {
+			const wiki = sessionWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') }, transport: 'stdio' });
+
+			await read(provider);
+			await read(provider);
+
+			expect(wiki.cookies.at(-1)).toBe('wiki_session=started');
+		});
+
+		it('is kept for a bot password over HTTP', async () => {
+			const wiki = sessionWiki();
+			const provider = providerOn(wiki, {
+				configs: { a: { ...sample('a'), username: 'Bot@mcp', password: 'secret' } },
+				transport: 'http',
+			});
+
+			await read(provider);
+
+			expect(wiki.cookies.at(-1)).toBe('wiki_session=started');
 		});
 	});
 

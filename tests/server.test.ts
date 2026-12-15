@@ -84,7 +84,7 @@ describe('createServer tool offering', () => {
 
 // The production services, as the HTTP transport builds them, on one wiki.
 function liveContext(): SharedContext {
-	const state = createAppState({
+	const state = createAppState('http', {
 		defaultWiki: 'local',
 		wikis: {
 			local: {

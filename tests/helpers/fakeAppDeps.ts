@@ -9,7 +9,7 @@ import { metricsOff } from './metrics.ts';
 // serving one public wiki, with no hosted proxy and no rate limit.
 export function fakeAppDeps(overrides: Partial<BuildAppDeps> = {}): BuildAppDeps {
 	return {
-		state: createAppState({
+		state: createAppState('http', {
 			defaultWiki: 'test',
 			wikis: {
 				test: {
