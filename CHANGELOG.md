@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- `whoami` reports whether the account is temporary.
+
+### Changed
+
+- `whoami` returns no username for an anonymous session.
+
 ## [0.25.0] - 2026-12-07
 
 ### Added
