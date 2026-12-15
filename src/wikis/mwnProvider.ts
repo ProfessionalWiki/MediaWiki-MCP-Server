@@ -5,10 +5,9 @@ import { withCallBounds } from './abortableMwn.ts';
 import type { ExecSecret, WikiConfig } from '../config/loadConfig.ts';
 import { redactAuthorizationHeader, wrapMwnErrors } from './mwnErrorSanitizer.ts';
 import { forwardCallerAddress } from './callerAddress.ts';
-import { CALLER_COOKIE_LIMITS, cookieJarPerCaller } from './cookieJar.ts';
+import { CALLER_COOKIE_LIMITS, cookieJarPerCaller } from './callerCookies.ts';
 import { monotonicNow } from '../runtime/clock.ts';
 import type { WikiRegistry } from './wikiRegistry.ts';
-import type { Transport } from '../runtime/authShape.ts';
 
 export interface MwnProvider {
 	get(wikiKey: string): Promise<Mwn>;
@@ -30,7 +29,6 @@ export class MwnProviderImpl implements MwnProvider {
 		private readonly getRuntimeToken: (wikiKey: string) => string | undefined,
 		private readonly createMwn: (options: MwnOptions) => Mwn,
 		private readonly runExecSecret: (spec: ExecSecret, descriptor: string) => Promise<string>,
-		private readonly transport: Transport,
 	) {}
 
 	public async get(wikiKey: string): Promise<Mwn> {
@@ -130,11 +128,6 @@ export class MwnProviderImpl implements MwnProvider {
 		}
 
 		const instance = this.createMwn(options);
-		if (this.transport === 'http' && !effectiveToken && !(username && password)) {
-			// Callers without a token share this client, so the session the wiki starts for one of
-			// them, such as the temporary account an anonymous edit creates, is kept for that caller.
-			instance.cookieJar = cookieJarPerCaller(CALLER_COOKIE_LIMITS, monotonicNow);
-		}
 		forwardCallerAddress(instance);
 		try {
 			// `Mwn.init` constructs and signs in in one step, leaving nowhere to
@@ -154,6 +147,8 @@ export class MwnProviderImpl implements MwnProvider {
 			} else if (username && password) {
 				await connecting.login();
 			} else {
+				// Callers without a token share this client; keep each one's wiki session apart.
+				instance.cookieJar = cookieJarPerCaller(CALLER_COOKIE_LIMITS, monotonicNow);
 				await connecting.getSiteInfo();
 			}
 		} catch (error: unknown) {

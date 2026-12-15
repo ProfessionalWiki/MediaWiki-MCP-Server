@@ -14,7 +14,7 @@ import { readMetrics } from '../runtime/metrics.ts';
 
 async function main(): Promise<void> {
 	const config = loadConfigFromFile();
-	const state = createAppState('stdio', config);
+	const state = createAppState(config);
 	const auth = readAuthPolicy(process.env, 'stdio', null, new StdioSignIn());
 	emitStartupBanner(
 		{ transport: 'stdio' },

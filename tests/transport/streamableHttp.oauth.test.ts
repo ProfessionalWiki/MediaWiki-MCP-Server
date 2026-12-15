@@ -38,11 +38,7 @@ const HOSTED_PROXY = fakeHostedProxy(
 );
 
 function appFor(wikis: Record<string, WikiConfig>, hostedProxy: HostedProxy | null): Express {
-	const state = createAppState('http', {
-		defaultWiki: Object.keys(wikis)[0],
-		wikis,
-		uploadDirs: [],
-	});
+	const state = createAppState({ defaultWiki: Object.keys(wikis)[0], wikis, uploadDirs: [] });
 	return buildApp(fakeAppDeps({ state, auth: fakeAuthPolicy({ transport: 'http', hostedProxy }) }))
 		.app;
 }

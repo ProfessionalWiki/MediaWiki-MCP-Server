@@ -536,7 +536,7 @@ export function startHttpServer(): void {
 	// inspect wikiRegistry.getAll(). resolveHttpConfig() reads only env vars and
 	// is order-independent — placed after for visual grouping with the HTTP setup.
 	const config = loadConfigFromFile();
-	const state = createAppState('http', config);
+	const state = createAppState(config);
 
 	// The hosted OAuth proxy signs users in to the default wiki. A ProxyConfigError
 	// (e.g. signing key too short) fails the boot, like the other fatal config errors.

@@ -8,7 +8,6 @@ import { CredentialResolutionError } from '../../src/errors/credentialResolution
 import { USER_AGENT } from '../../src/runtime/constants.ts';
 import { withRequestContext, withRequestFields } from '../../src/runtime/requestContext.ts';
 import { createAppState } from '../../src/wikis/state.ts';
-import type { Transport } from '../../src/runtime/authShape.ts';
 import { signedInAs, wikisSignedInAs } from '../helpers/signedInWiki.ts';
 
 const sample = (name: string): WikiConfig => ({
@@ -79,50 +78,29 @@ const noCommand: typeof runExecSecret = async () => {
 	throw new Error('A credential command ran');
 };
 
-/** The X-Forwarded-For each request reached a wiki with, if any. */
-interface AddressedWiki {
+/** What each request reached the wiki with. */
+interface RecordingWiki {
 	createMwn: (options: MwnOptions) => Mwn;
-	forwardedFor: { url?: string; address?: string }[];
+	requests: { url?: string; address?: string; cookie?: string }[];
 }
 
 // Stubs below mwn's HTTP client rather than at `rawRequest`, so the record is
-// what the wiki receives once the client has added its headers.
-function addressedWiki(): AddressedWiki {
-	const forwardedFor: AddressedWiki['forwardedFor'] = [];
+// what the wiki receives once the client has added its headers. Every answer
+// starts a session, so the record also shows what the client sends back.
+function recordingWiki(): RecordingWiki {
+	const requests: RecordingWiki['requests'] = [];
 	return {
-		forwardedFor,
+		requests,
 		createMwn: (options) => {
 			const mwn = new Mwn(options);
 			mwn.axiosInstance.defaults.adapter = async (config) => {
 				const address = config.headers.get('X-Forwarded-For');
-				forwardedFor.push({
+				const cookie = config.headers.get('Cookie');
+				requests.push({
 					url: config.url,
 					address: typeof address === 'string' ? address : undefined,
+					cookie: typeof cookie === 'string' ? cookie : undefined,
 				});
-				return { data: SIGNED_IN, status: 200, statusText: 'OK', headers: {}, config };
-			};
-			return mwn;
-		},
-	};
-}
-
-/** The Cookie header each request reached the wiki with. */
-interface SessionWiki {
-	createMwn: (options: MwnOptions) => Mwn;
-	cookies: (string | undefined)[];
-}
-
-// Starts a session with every answer, and stubs below mwn's HTTP client, so the
-// record shows what the client sends back.
-function sessionWiki(): SessionWiki {
-	const cookies: SessionWiki['cookies'] = [];
-	return {
-		cookies,
-		createMwn: (options) => {
-			const mwn = new Mwn(options);
-			mwn.axiosInstance.defaults.adapter = async (config) => {
-				const cookie = config.headers.get('Cookie');
-				cookies.push(typeof cookie === 'string' ? cookie : undefined);
 				return {
 					data: SIGNED_IN,
 					status: 200,
@@ -142,7 +120,6 @@ function providerOn(
 		configs: Record<string, WikiConfig>;
 		runtimeToken?: string;
 		command?: typeof runExecSecret;
-		transport?: Transport;
 	},
 ): MwnProvider {
 	return new MwnProviderImpl(
@@ -150,8 +127,15 @@ function providerOn(
 		() => setup.runtimeToken,
 		wikis.createMwn,
 		setup.command ?? noCommand,
-		setup.transport ?? 'stdio',
 	);
+}
+
+// A read made for the caller at `address`.
+async function readFor(provider: MwnProvider, address: string): Promise<void> {
+	await withRequestFields({ clientAddress: address }, async () => {
+		const mwn = await provider.get('a');
+		await mwn.request({ action: 'query', meta: 'siteinfo' });
+	});
 }
 
 // What the wiki receives for a read made through the session the provider hands out.
@@ -279,7 +263,7 @@ describe('MwnProviderImpl', () => {
 		});
 
 		function providerFor(...keys: string[]): MwnProvider {
-			return createAppState('http', {
+			return createAppState({
 				defaultWiki: keys[0],
 				wikis: Object.fromEntries(keys.map((key) => [key, sample(key)])),
 				uploadDirs: [],
@@ -396,34 +380,29 @@ describe('MwnProviderImpl', () => {
 	});
 
 	describe("a caller's address", () => {
-		async function read(provider: MwnProvider): Promise<void> {
-			const mwn = await provider.get('a');
-			await mwn.request({ action: 'query', meta: 'siteinfo' });
-		}
-
 		it('reaches the wiki with every request made for that caller', async () => {
-			const wiki = addressedWiki();
+			const wiki = recordingWiki();
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
-			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
+			await readFor(provider, '198.51.100.7');
 
-			expect(new Set(wiki.forwardedFor.map((request) => request.address))).toEqual(
+			expect(new Set(wiki.requests.map((request) => request.address))).toEqual(
 				new Set(['198.51.100.7']),
 			);
 		});
 
 		it("is the current caller's on a connection an earlier caller opened", async () => {
-			const wiki = addressedWiki();
+			const wiki = recordingWiki();
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
-			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
-			await withRequestFields({ clientAddress: '203.0.113.9' }, () => read(provider));
+			await readFor(provider, '198.51.100.7');
+			await readFor(provider, '203.0.113.9');
 
-			expect(wiki.forwardedFor.at(-1)?.address).toBe('203.0.113.9');
+			expect(wiki.requests.at(-1)?.address).toBe('203.0.113.9');
 		});
 
 		it('is not sent to a host other than the wiki', async () => {
-			const wiki = addressedWiki();
+			const wiki = recordingWiki();
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
 			await withRequestFields({ clientAddress: '198.51.100.7' }, async () => {
@@ -431,56 +410,41 @@ describe('MwnProviderImpl', () => {
 				await mwn.rawRequest({ url: 'https://upload.example/a.png', method: 'get' });
 			});
 
-			expect(wiki.forwardedFor.at(-1)).toEqual({ url: 'https://upload.example/a.png' });
+			expect(wiki.requests.at(-1)).toEqual({ url: 'https://upload.example/a.png' });
 		});
 	});
 
 	describe('a session the wiki starts', () => {
-		async function read(provider: MwnProvider): Promise<void> {
-			const mwn = await provider.get('a');
-			await mwn.request({ action: 'query', meta: 'siteinfo' });
-		}
+		it('is sent back for the same caller without a token', async () => {
+			const wiki = recordingWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
-		it('is sent back for the same caller without a token over HTTP', async () => {
-			const wiki = sessionWiki();
-			const provider = providerOn(wiki, { configs: { a: sample('a') }, transport: 'http' });
+			await readFor(provider, '198.51.100.1');
+			await readFor(provider, '198.51.100.1');
 
-			await withRequestFields({ clientAddress: '198.51.100.1' }, () => read(provider));
-			await withRequestFields({ clientAddress: '198.51.100.1' }, () => read(provider));
-
-			expect(wiki.cookies.at(-1)).toBe('wiki_session=started');
+			expect(wiki.requests.at(-1)?.cookie).toBe('wiki_session=started');
 		});
 
-		it('is not sent for another caller without a token over HTTP', async () => {
-			const wiki = sessionWiki();
-			const provider = providerOn(wiki, { configs: { a: sample('a') }, transport: 'http' });
+		it('is not sent for another caller without a token', async () => {
+			const wiki = recordingWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
-			await withRequestFields({ clientAddress: '198.51.100.1' }, () => read(provider));
-			await withRequestFields({ clientAddress: '198.51.100.2' }, () => read(provider));
+			await readFor(provider, '198.51.100.1');
+			await readFor(provider, '198.51.100.2');
 
-			expect(wiki.cookies.at(-1)).toBeUndefined();
+			expect(wiki.requests.at(-1)?.cookie).toBeUndefined();
 		});
 
-		it('is kept over stdio, where the server has one caller', async () => {
-			const wiki = sessionWiki();
-			const provider = providerOn(wiki, { configs: { a: sample('a') }, transport: 'stdio' });
-
-			await read(provider);
-			await read(provider);
-
-			expect(wiki.cookies.at(-1)).toBe('wiki_session=started');
-		});
-
-		it('is kept for a bot password over HTTP', async () => {
-			const wiki = sessionWiki();
+		it("is a bot password's, kept for every caller", async () => {
+			const wiki = recordingWiki();
 			const provider = providerOn(wiki, {
-				configs: { a: { ...sample('a'), username: 'Bot@mcp', password: 'secret' } },
-				transport: 'http',
+				configs: { a: { ...sample('a'), ...BOT_PASSWORD } },
 			});
 
-			await read(provider);
+			await readFor(provider, '198.51.100.1');
+			await readFor(provider, '198.51.100.2');
 
-			expect(wiki.cookies.at(-1)).toBe('wiki_session=started');
+			expect(wiki.requests.at(-1)?.cookie).toBe('wiki_session=started');
 		});
 	});
 

@@ -30,7 +30,7 @@ const ISSUER = 'https://mcp.example/mcp';
 const SIGNING_KEY = 'k'.repeat(32);
 
 function appState(fakeAsUrl: string) {
-	return createAppState('http', {
+	return createAppState({
 		defaultWiki: 'test',
 		wikis: {
 			test: {

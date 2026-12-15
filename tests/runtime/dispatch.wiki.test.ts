@@ -118,7 +118,7 @@ describe('dispatch wiki resolution', () => {
 			invalidate: () => {},
 		};
 		const state = {
-			...createAppState('stdio', {
+			...createAppState({
 				defaultWiki: 'main',
 				wikis: { main: site('main-tag'), other: site('other-tag') },
 				uploadDirs: [],

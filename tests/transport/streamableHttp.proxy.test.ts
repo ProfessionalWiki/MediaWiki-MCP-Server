@@ -33,7 +33,7 @@ const SIGNING_KEY = 'k'.repeat(32);
 // Builds a fake AppState whose single OAuth wiki points at the live fake AS, so
 // the protected-resource discovery and capability guard see a realistic wiki.
 function appState(fakeAsUrl: string) {
-	return createAppState('http', {
+	return createAppState({
 		defaultWiki: 'test',
 		wikis: {
 			test: {
@@ -848,7 +848,7 @@ describe('private wiki — connection-time auth challenge', () => {
 		store: InMemoryProxyStore,
 		pc: ProxyConfig | null,
 	): BuildAppDeps {
-		const state = createAppState('http', {
+		const state = createAppState({
 			defaultWiki: 'test',
 			wikis: {
 				test: {
@@ -929,7 +929,7 @@ describe('private wiki — connection-time auth challenge', () => {
 
 	it('warns when a private wiki has no oauth2ClientId', () => {
 		const warnSpy = vi.spyOn(logger, 'warning');
-		const state = createAppState('http', {
+		const state = createAppState({
 			defaultWiki: 'test',
 			wikis: {
 				test: {
@@ -955,7 +955,7 @@ describe('private wiki — connection-time auth challenge', () => {
 
 	it('does not warn when a private wiki has an oauth2ClientId', () => {
 		const warnSpy = vi.spyOn(logger, 'warning');
-		const state = createAppState('http', {
+		const state = createAppState({
 			defaultWiki: 'test',
 			wikis: {
 				test: {
