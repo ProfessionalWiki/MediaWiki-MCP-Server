@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ### Fixed
 
-- Over HTTP, on a wiki the server has no credentials for, callers without a token no longer share the temporary account the wiki creates for the first of them: the server keeps each caller's wiki session by its IP address. See [Configure the reverse proxy](docs/deployment.md#configure-the-reverse-proxy).
+- Over HTTP, on a wiki the server has no credentials for, callers without a token no longer all share the temporary account the wiki creates for the first of them: the server keeps each caller's wiki session by the IP address it sees, which behind a reverse proxy needs `MCP_TRUSTED_PROXIES`. See [Configure the reverse proxy](docs/deployment.md#configure-the-reverse-proxy).
 
 ## [0.25.0] - 2026-12-07
 
