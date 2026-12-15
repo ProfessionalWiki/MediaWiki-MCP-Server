@@ -441,12 +441,22 @@ describe('MwnProviderImpl', () => {
 			await mwn.request({ action: 'query', meta: 'siteinfo' });
 		}
 
-		it('is not sent back for the next caller without a token over HTTP', async () => {
+		it('is sent back for the same caller without a token over HTTP', async () => {
 			const wiki = sessionWiki();
 			const provider = providerOn(wiki, { configs: { a: sample('a') }, transport: 'http' });
 
-			await read(provider);
-			await read(provider);
+			await withRequestFields({ clientAddress: '198.51.100.1' }, () => read(provider));
+			await withRequestFields({ clientAddress: '198.51.100.1' }, () => read(provider));
+
+			expect(wiki.cookies.at(-1)).toBe('wiki_session=started');
+		});
+
+		it('is not sent for another caller without a token over HTTP', async () => {
+			const wiki = sessionWiki();
+			const provider = providerOn(wiki, { configs: { a: sample('a') }, transport: 'http' });
+
+			await withRequestFields({ clientAddress: '198.51.100.1' }, () => read(provider));
+			await withRequestFields({ clientAddress: '198.51.100.2' }, () => read(provider));
 
 			expect(wiki.cookies.at(-1)).toBeUndefined();
 		});
