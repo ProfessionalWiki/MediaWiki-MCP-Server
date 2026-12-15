@@ -6,9 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- `whoami` reports whether the account is temporary.
+
+### Changed
+
+- `whoami` returns no username for an anonymous session.
+
 ### Fixed
 
-- Over HTTP, the server keeps no cookies for callers without a token on a wiki it has no credentials for, so a session the wiki starts for one of them, such as the temporary account an anonymous edit creates, no longer carries over to the next.
+- Over HTTP, on a wiki the server has no credentials for, callers without a token no longer share one wiki session: the temporary account an anonymous edit creates stays with the caller's IP address (for IPv6, its /64), instead of becoming every later caller's.
 
 ## [0.25.0] - 2026-12-07
 
