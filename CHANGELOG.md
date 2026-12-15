@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Changed
+
+- `whoami` returns no username for an anonymous session, so that the caller's IP address does not reach the model.
+
 ## [0.25.0] - 2026-12-07
 
 ### Added

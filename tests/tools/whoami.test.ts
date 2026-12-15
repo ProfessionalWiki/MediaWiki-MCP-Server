@@ -52,8 +52,20 @@ describe('whoami', () => {
 
 		expect(data.anonymous).toBe(true);
 		expect(data.id).toBe(0);
-		expect(data.username).toBe('203.0.113.5');
 		expect(data.groups).toEqual(['*']);
+	});
+
+	it('leaves out the IP address an anonymous session is named by', async () => {
+		const request = vi
+			.fn()
+			.mockResolvedValue(
+				userinfoResponse({ id: 0, name: '203.0.113.5', anon: true, groups: ['*'] }),
+			);
+		const ctx = ctxWith(request);
+
+		const result = await dispatch(whoami, ctx)({} as never);
+
+		expect(JSON.stringify(result)).not.toContain('203.0.113.5');
 	});
 
 	it('includes rights and requests them only when includeRights is true', async () => {
