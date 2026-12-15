@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-15
+
 ### Added
 
 - `whoami` reports whether the account is temporary.
@@ -535,7 +537,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - Smithery integration.
 
-[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.22.0...v0.23.0
