@@ -2,7 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { Tool } from '../runtime/tool.ts';
 import type { SharedContext } from '../runtime/context.ts';
 import { extensionPacks, packToolRefusal } from './extensions/index.ts';
-import { usesOAuthSignIn } from '../runtime/authShape.ts';
+import { usesOAuthSignIn } from '../config/loadConfig.ts';
 import { fetchMetadata } from '../auth/metadata.ts';
 
 interface WikiSummary {

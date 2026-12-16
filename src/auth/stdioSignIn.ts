@@ -4,7 +4,7 @@ import { fetchMetadata, type WikiSlice } from './metadata.ts';
 import { OAuthFlowError } from './oauthFlow.ts';
 import { refreshIfNeeded } from './tokenRefresh.ts';
 import { createTokenStore } from './tokenStore.ts';
-import { usesOAuthSignIn } from '../runtime/authShape.ts';
+import { usesOAuthSignIn } from '../config/loadConfig.ts';
 
 export interface AcquireCtx {
 	wiki: WikiSlice;

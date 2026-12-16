@@ -1,7 +1,7 @@
 // src/auth/protectedResource.ts
 import type { OAuthProtectedResourceMetadata } from '@modelcontextprotocol/server';
 import type { UpstreamAsMetadata } from './metadata.ts';
-import { usesOAuthSignIn } from '../runtime/authShape.ts';
+import { usesOAuthSignIn } from '../config/loadConfig.ts';
 import { stripTrailingSlashes } from '../runtime/trailingSlashes.ts';
 
 const RESOURCE_DOCUMENTATION =

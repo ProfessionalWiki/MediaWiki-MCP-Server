@@ -183,6 +183,12 @@ export function isCredentialConfigured(value: string | ExecSecret | null | undef
 	return value !== null && value !== undefined;
 }
 
+export function usesOAuthSignIn<T extends { oauth2ClientId?: string | null }>(
+	wiki: T,
+): wiki is T & { oauth2ClientId: string } {
+	return typeof wiki.oauth2ClientId === 'string' && wiki.oauth2ClientId.trim() !== '';
+}
+
 const SECRET_FIELDS = ['token', 'username', 'password'] as const;
 type SecretFieldName = (typeof SECRET_FIELDS)[number];
 

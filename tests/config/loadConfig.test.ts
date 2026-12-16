@@ -7,7 +7,9 @@ import {
 	defaultConfig,
 	loadConfigFromFile,
 	parseConfig,
+	usesOAuthSignIn,
 	type Config,
+	type WikiConfig,
 } from '../../src/config/loadConfig.ts';
 
 const baseWiki = {
@@ -96,6 +98,22 @@ describe('loadConfigFromFile', () => {
 		vi.stubEnv('MCP_UPLOAD_DIRS', dir);
 
 		expect(loadConfigFromFile().uploadDirs).toEqual([dir]);
+	});
+});
+
+describe('usesOAuthSignIn', () => {
+	it('is true for a wiki with an OAuth client id', () => {
+		expect(usesOAuthSignIn({ ...baseWiki, oauth2ClientId: 'client' })).toBe(true);
+	});
+
+	it('is false for a wiki without one', () => {
+		expect(usesOAuthSignIn<WikiConfig>(baseWiki)).toBe(false);
+		expect(usesOAuthSignIn({ ...baseWiki, oauth2ClientId: null })).toBe(false);
+	});
+
+	it('is false for a blank client id', () => {
+		expect(usesOAuthSignIn({ ...baseWiki, oauth2ClientId: '' })).toBe(false);
+		expect(usesOAuthSignIn({ ...baseWiki, oauth2ClientId: '  ' })).toBe(false);
 	});
 });
 
