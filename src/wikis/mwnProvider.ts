@@ -2,9 +2,16 @@ import type { Mwn, MwnOptions } from 'mwn';
 import { USER_AGENT } from '../runtime/constants.ts';
 import { callDeadline, WIKI_CONNECT_TIMEOUT_MS } from '../runtime/callDeadline.ts';
 import { withCallBounds } from './abortableMwn.ts';
-import type { ExecSecret, WikiConfig } from '../config/loadConfig.ts';
+import {
+	sendsHeaders,
+	setsAuthorization,
+	type ExecSecret,
+	type WikiConfig,
+} from '../config/loadConfig.ts';
+import { ClassifiedError } from '../errors/classifyError.ts';
 import { redactAuthorizationHeader, wrapMwnErrors } from './mwnErrorSanitizer.ts';
 import { forwardCallerAddress } from './callerAddress.ts';
+import { explainBasicChallenge, sendOnWikiOrigin } from './wikiHeaders.ts';
 import type { WikiRegistry } from './wikiRegistry.ts';
 
 export interface MwnProvider {
@@ -66,7 +73,7 @@ export class MwnProviderImpl implements MwnProvider {
 
 	private async resolveSecret(
 		wikiKey: string,
-		field: 'token' | 'username' | 'password',
+		field: string,
 		raw: string | ExecSecret | null | undefined,
 	): Promise<string | null> {
 		if (raw === null || raw === undefined) {
@@ -89,6 +96,20 @@ export class MwnProviderImpl implements MwnProvider {
 		return pending;
 	}
 
+	private async resolveHeaders(
+		wikiKey: string,
+		headers: WikiConfig['headers'],
+	): Promise<Record<string, string>> {
+		const resolved: Record<string, string> = {};
+		for (const [name, raw] of Object.entries(headers ?? {})) {
+			const value = await this.resolveSecret(wikiKey, `headers.${name}`, raw);
+			if (value !== null) {
+				resolved[name] = value;
+			}
+		}
+		return resolved;
+	}
+
 	private async create(
 		key: string,
 		config: Readonly<WikiConfig>,
@@ -101,6 +122,14 @@ export class MwnProviderImpl implements MwnProvider {
 		// token at all do we resolve the bot-password pair.
 		const token = runtimeToken ? undefined : await this.resolveSecret(key, 'token', config.token);
 		const effectiveToken: string | undefined = runtimeToken ?? token ?? undefined;
+
+		if (effectiveToken && setsAuthorization(config.headers)) {
+			throw new ClassifiedError(
+				'authentication',
+				`Wiki "${key}" sends an Authorization header of its own, set in its configured headers, so it cannot also take this request's OAuth token.`,
+			);
+		}
+		const headers = await this.resolveHeaders(key, config.headers);
 
 		let username: string | null = null;
 		let password: string | null = null;
@@ -127,6 +156,8 @@ export class MwnProviderImpl implements MwnProvider {
 
 		const instance = this.createMwn(options);
 		forwardCallerAddress(instance);
+		sendOnWikiOrigin(instance, () => headers);
+		explainBasicChallenge(instance, sendsHeaders(config));
 		try {
 			// `Mwn.init` constructs and signs in in one step, leaving nowhere to
 			// bound three round-trips that each fund a fresh retry ladder. The

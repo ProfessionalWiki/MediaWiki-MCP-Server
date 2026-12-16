@@ -8,6 +8,7 @@ import { createMockMwn } from '../helpers/mock-mwn.ts';
 import { withRequestFields } from '../../src/runtime/requestContext.ts';
 import { siteinfoAnswer } from '../helpers/siteinfoAnswer.ts';
 import { wikiAnswering } from '../helpers/wikiAnswering.ts';
+import { HttpStatusError } from '../../src/outbound/httpFetch.ts';
 
 const baseWiki: WikiConfig = {
 	sitename: 'Test',
@@ -283,6 +284,17 @@ describe('WikiProbeImpl', () => {
 
 			expect(await has(probe, 'a', 'Cargo')).toBe(true);
 			expect(request).not.toHaveBeenCalled();
+		});
+
+		it('asks a wiki whose web server wants configured headers through its own session', async () => {
+			request.mockRejectedValue(new HttpStatusError(401, 'https://test.wiki/w/api.php'));
+			const probe = new WikiProbeImpl(
+				makeRegistry({ a: { ...baseWiki, headers: { 'X-Gateway-Key': 'k3y' } } }),
+				sessionAnswering(CARGO_SITEINFO),
+				request,
+			);
+
+			expect(await has(probe, 'a', 'Cargo')).toBe(true);
 		});
 
 		// Handed to every concurrent caller, so it runs on a budget of its own: a

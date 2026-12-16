@@ -27,6 +27,7 @@ Covers configuration topics beyond the basic `config.json` shape documented in [
 | `token` | No | OAuth2 access token for authenticated operations (manual token alternative to `oauth2ClientId`) |
 | `username` | No | Bot username (fallback when OAuth2 is not available) |
 | `password` | No | Bot password (fallback when OAuth2 is not available) |
+| `headers` | No | HTTP headers to send with every request to the wiki, such as the credentials a web server in front of it asks for. See [HTTP headers](#http-headers-headers). |
 | `private` | No | Whether the wiki requires authentication to read (default: `false`) |
 | `readOnly` | No | When `true`, the 🔐 write tools are refused on this wiki, and hidden from `tools/list` when every configured wiki sets it. Pairs with `allowWikiManagement: false` for a [hosted read-only endpoint](deployment.md). Default: `false` |
 | `tags` | No | Change tag(s) to apply to every write (string or array). The tag must exist and be active at `Special:Tags` — see [change tags](#change-tags-tags) for details. |
@@ -58,7 +59,7 @@ Config values support `${VAR_NAME}` syntax for referencing environment variables
 
 If a referenced variable is not set:
 
-- **Secret fields** (`token`, `username`, `password`): the server exits at startup with an error naming the wiki, the field, and the missing variable.
+- **Secret fields** (`token`, `username`, `password`, and each value in `headers`): the server exits at startup with an error naming the wiki, the field, and the missing variable.
 - **Non-secret fields**: the `${VAR_NAME}` text is kept as-is.
 
 ## Secret sources
@@ -85,7 +86,7 @@ Secret fields can also run an external command and use its output as the secret.
 }
 ```
 
-The command runs the first time that wiki is used — not at startup — directly without a shell, with `args` passed exactly as given. Its trimmed stdout becomes the secret value. A 30-second timeout applies — long enough for an interactive unlock such as a 1Password prompt — and the result is cached for the lifetime of the server process.
+The command runs the first time that wiki is used, or, for a `private` wiki or one with [`headers`](#http-headers-headers), when a client first connects — directly without a shell, with `args` passed exactly as given. Its trimmed stdout becomes the secret value. A 30-second timeout applies — long enough for an interactive unlock such as a 1Password prompt — and the result is cached for the lifetime of the server process.
 
 If the command fails, times out, or prints nothing, the wiki cannot be used and tool calls against it return an authentication error identifying the wiki and field. Other wikis, and server startup, are unaffected. When a timeout was caused by a slow interactive unlock, approve the prompt and retry — the command re-runs on the next call against that wiki. The secret value itself is never logged.
 
@@ -262,3 +263,41 @@ Avoid granting **Manage your OAuth clients**. The MCP server does not use it, an
 ## Bot password
 
 If the OAuth extension isn't available, create a bot password at `Special:BotPasswords` and set `username` and `password` in `config.json` instead of `token`.
+
+## HTTP headers (`headers`)
+
+`headers` sets HTTP headers that the server sends with every request to the wiki, such as the credentials a web server
+or gateway in front of it asks for. Over the HTTP transport, it sends them for every caller, so credentials in them let
+through whoever can reach the server.
+
+For HTTP Basic authentication, set `WIKI_BASIC_AUTH` to `user:password` encoded in base64:
+
+```json
+{
+  "wikis": {
+    "wiki.example.org": {
+      "sitename": "Internal Wiki",
+      "server": "https://wiki.example.org",
+      "articlepath": "/wiki",
+      "scriptpath": "/w",
+      "headers": {
+        "Authorization": "Basic ${WIKI_BASIC_AUTH}"
+      },
+      "username": "${WIKI_USERNAME}",
+      "password": "${WIKI_PASSWORD}"
+    }
+  }
+}
+```
+
+You can also take each value from an [`exec` source](#secret-sources); its command must print the whole value, `Basic`
+included.
+
+The server refuses to start when a wiki's `headers`:
+
+- have a name that is not a valid HTTP header name, such as one with a space;
+- set `Cookie`;
+- set `Authorization` on a wiki with `token`;
+- are on a wiki with `oauth2ClientId`.
+
+To sign in behind HTTP Basic authentication, use a [bot password](#bot-password).

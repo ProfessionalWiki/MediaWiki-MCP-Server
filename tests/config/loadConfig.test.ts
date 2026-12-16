@@ -572,4 +572,92 @@ describe('parseConfig', () => {
 			expect(config.wikis.a.oauth2ClientId).toBeNull();
 		});
 	});
+
+	describe('headers', () => {
+		const withHeaders = (headers: unknown, wiki: object = {}): unknown => ({
+			defaultWiki: 'w',
+			wikis: { w: { ...baseWiki, ...wiki, headers } },
+		});
+
+		it('resolves ${VAR} in a header value', () => {
+			const config = parse(withHeaders({ Authorization: 'Basic ${GATE}' }), {
+				GATE: 'bWNwOnMzY3JldA==',
+			});
+
+			expect(config.wikis.w.headers).toEqual({ Authorization: 'Basic bWNwOnMzY3JldA==' });
+		});
+
+		it('throws when a header value names a variable that is not set', () => {
+			expect(() => parse(withHeaders({ 'X-Gateway-Key': '${MISSING_KEY}' }))).toThrow(
+				/"MISSING_KEY".*wikis\.w\.headers\.X-Gateway-Key/,
+			);
+		});
+
+		it('keeps a credential command as a header value', () => {
+			const command = { exec: { command: 'op', args: ['read', 'op://vault/gate'] } };
+
+			const config = parse(withHeaders({ 'X-Gateway-Key': command }));
+
+			expect(config.wikis.w.headers).toEqual({ 'X-Gateway-Key': command });
+		});
+
+		it('warns when a header value is a plaintext literal', () => {
+			parse(withHeaders({ 'X-Gateway-Key': 'plain-SENTINEL' }));
+
+			expect(stderrOutput()).toContain('wikis.w.headers.X-Gateway-Key');
+		});
+
+		it('throws when headers is not an object', () => {
+			expect(() => parse(withHeaders(['Authorization: Basic eA==']))).toThrow(
+				/wikis\.w\.headers must be an object/,
+			);
+		});
+
+		it('refuses a header name that is not a valid HTTP header name', () => {
+			expect(() => parse(withHeaders({ 'Authorization ': 'Basic ${G}' }), { G: 'g' })).toThrow(
+				/wikis\.w\.headers\.Authorization .*not a valid HTTP header name/,
+			);
+		});
+
+		it('refuses a Cookie header, whatever its case', () => {
+			expect(() => parse(withHeaders({ COOKIE: 'session=${S}' }), { S: 's' })).toThrow(
+				/wikis\.w\.headers cannot set Cookie/,
+			);
+		});
+
+		it('refuses Authorization alongside a token, whatever its case', () => {
+			expect(() =>
+				parse(withHeaders({ AUTHORIZATION: 'Basic ${G}' }, { token: '${T}' }), { G: 'g', T: 't' }),
+			).toThrow(/wikis\.w\.headers cannot set Authorization alongside token/);
+		});
+
+		it('accepts a token alongside headers that leave Authorization to it', () => {
+			const config = parse(withHeaders({ 'X-Gateway-Key': '${K}' }, { token: '${T}' }), {
+				K: 'k',
+				T: 't',
+			});
+
+			expect(config.wikis.w.headers).toEqual({ 'X-Gateway-Key': 'k' });
+		});
+
+		it('leaves out a header whose value is empty', () => {
+			const config = parse(withHeaders({ 'X-Gateway-Key': '${K}' }, { oauth2ClientId: 'client' }), {
+				K: '',
+			});
+
+			expect(config.wikis.w.headers).toEqual({});
+		});
+
+		it('refuses headers on a wiki that signs in through OAuth', () => {
+			expect(() =>
+				parse(withHeaders({ 'X-Gateway-Key': '${K}' }, { oauth2ClientId: 'client' }), { K: 'k' }),
+			).toThrow(/wikis\.w\.headers cannot be combined with oauth2ClientId/);
+		});
+
+		it('refuses headers on the default wiki once MCP_OAUTH2_CLIENT_ID gives it an OAuth sign-in', () => {
+			expect(() =>
+				parse(withHeaders({ 'X-Gateway-Key': '${K}' }), { K: 'k', MCP_OAUTH2_CLIENT_ID: 'client' }),
+			).toThrow(/wikis\.w\.headers cannot be combined with oauth2ClientId/);
+		});
+	});
 });

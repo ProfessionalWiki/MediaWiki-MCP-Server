@@ -1,7 +1,8 @@
 import { errorMessage } from '../errors/errorMessage.ts';
 import { WikiTimeoutError } from '../errors/wikiTimeoutError.ts';
 import type { CallDeadline } from '../runtime/callDeadline.ts';
-import { makeApiRequest, fetchPageHtml } from '../outbound/httpFetch.ts';
+import { makeApiRequest, fetchPageHtml, HttpStatusError } from '../outbound/httpFetch.ts';
+import { ClassifiedError } from '../errors/classifyError.ts';
 import { assertPublicDestination } from '../outbound/ssrfGuard.ts';
 import { logger } from '../runtime/logger.ts';
 import { normalizeServer } from './normalizeServer.ts';
@@ -38,10 +39,15 @@ export interface WikiInfo {
 	servername: string;
 }
 
+interface Refusals {
+	authenticationRequired: boolean;
+}
+
 async function fetchWikiInfoFromApi(
 	wikiServer: string,
 	scriptPath: string,
 	deadline: CallDeadline,
+	refusals: Refusals,
 ): Promise<WikiInfo | null> {
 	const baseUrl = `${wikiServer}${scriptPath}/api.php`;
 	const params = {
@@ -63,6 +69,9 @@ async function fetchWikiInfoFromApi(
 		// it as one sends the caller after a URL typo that is not there.
 		if (isAborted(error)) {
 			throw new WikiTimeoutError(deadline.timeoutMs, deadline.phase);
+		}
+		if (error instanceof HttpStatusError && error.status === 401) {
+			refusals.authenticationRequired = true;
 		}
 		logger.error('Error fetching wiki info', {
 			baseUrl,
@@ -93,9 +102,10 @@ async function fetchWikiInfoFromApi(
 async function fetchUsingCommonScriptPaths(
 	wikiServer: string,
 	deadline: CallDeadline,
+	refusals: Refusals,
 ): Promise<WikiInfo | null> {
 	for (const candidatePath of COMMON_SCRIPT_PATHS) {
-		const apiResult = await fetchWikiInfoFromApi(wikiServer, candidatePath, deadline);
+		const apiResult = await fetchWikiInfoFromApi(wikiServer, candidatePath, deadline, refusals);
 		if (apiResult) {
 			return apiResult;
 		}
@@ -144,6 +154,7 @@ async function fetchUsingScriptPathsFromHtml(
 	wikiServer: string,
 	originalWikiUrl: string,
 	deadline: CallDeadline,
+	refusals: Refusals,
 ): Promise<WikiInfo | null> {
 	const htmlContent = await fetchPageHtml(originalWikiUrl, { signal: deadline.signal });
 	// `fetchPageHtml` reports every failure as no content, an abort included, so
@@ -157,7 +168,7 @@ async function fetchUsingScriptPathsFromHtml(
 		htmlScriptPathCandidates.length > 0 ? htmlScriptPathCandidates : COMMON_SCRIPT_PATHS;
 
 	for (const candidatePath of pathsToTry) {
-		const apiResult = await fetchWikiInfoFromApi(wikiServer, candidatePath, deadline);
+		const apiResult = await fetchWikiInfoFromApi(wikiServer, candidatePath, deadline, refusals);
 		if (apiResult) {
 			return apiResult;
 		}
@@ -171,10 +182,18 @@ async function getWikiInfo(
 	originalWikiUrl: string,
 	deadline: CallDeadline,
 ): Promise<WikiInfo | null> {
-	return (
-		(await fetchUsingCommonScriptPaths(wikiServer, deadline)) ??
-		(await fetchUsingScriptPathsFromHtml(wikiServer, originalWikiUrl, deadline))
-	);
+	const refusals: Refusals = { authenticationRequired: false };
+	const info =
+		(await fetchUsingCommonScriptPaths(wikiServer, deadline, refusals)) ??
+		(await fetchUsingScriptPathsFromHtml(wikiServer, originalWikiUrl, deadline, refusals));
+	if (info === null && refusals.authenticationRequired) {
+		throw new ClassifiedError(
+			'authentication',
+			`The web server at ${wikiServer} requires HTTP authentication (HTTP 401). Add the wiki to config.json instead, with the credentials in its "headers".`,
+			401,
+		);
+	}
+	return info;
 }
 
 function parseWikiUrl(wikiUrl: string): string {

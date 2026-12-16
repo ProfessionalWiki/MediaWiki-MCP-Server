@@ -21,8 +21,14 @@ function redactHeadersObject(obj: unknown): void {
 	if (!isRecord(headers)) {
 		return;
 	}
+	// The headers a request marked sensitive, to keep them off other origins, are credentials too.
+	const marked = new Set(
+		(Array.isArray(obj.sensitiveHeaders) ? obj.sensitiveHeaders : [])
+			.filter((name): name is string => typeof name === 'string')
+			.map((name) => name.toLowerCase()),
+	);
 	for (const key of Object.keys(headers)) {
-		if (SENSITIVE_HEADER_PATTERN.test(key)) {
+		if (SENSITIVE_HEADER_PATTERN.test(key) || marked.has(key.toLowerCase())) {
 			headers[key] = REDACTED;
 		}
 	}

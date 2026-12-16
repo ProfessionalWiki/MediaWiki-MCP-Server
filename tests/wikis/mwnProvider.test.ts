@@ -9,6 +9,7 @@ import { USER_AGENT } from '../../src/runtime/constants.ts';
 import { withRequestContext, withRequestFields } from '../../src/runtime/requestContext.ts';
 import { createAppState } from '../../src/wikis/state.ts';
 import { signedInAs, wikisSignedInAs } from '../helpers/signedInWiki.ts';
+import { rejectionOf } from '../helpers/rejectionOf.ts';
 
 const sample = (name: string): WikiConfig => ({
 	sitename: name,
@@ -78,26 +79,38 @@ const noCommand: typeof runExecSecret = async () => {
 	throw new Error('A credential command ran');
 };
 
-/** The X-Forwarded-For each request reached a wiki with, if any. */
-interface AddressedWiki {
+/** The value of one header each request reached a wiki with, if any. */
+interface RecordingWiki {
 	createMwn: (options: MwnOptions) => Mwn;
-	forwardedFor: { url?: string; address?: string }[];
+	received: { url?: string; value?: string }[];
+	/** From now on, refuses every request with an error that carries it, as axios's errors do. */
+	refuse: () => void;
 }
 
 // Stubs below mwn's HTTP client rather than at `rawRequest`, so the record is
 // what the wiki receives once the client has added its headers.
-function addressedWiki(): AddressedWiki {
-	const forwardedFor: AddressedWiki['forwardedFor'] = [];
+function wikiReceiving(header: string): RecordingWiki {
+	const received: RecordingWiki['received'] = [];
+	let refusing = false;
 	return {
-		forwardedFor,
+		received,
+		refuse: () => {
+			refusing = true;
+		},
 		createMwn: (options) => {
 			const mwn = new Mwn(options);
 			mwn.axiosInstance.defaults.adapter = async (config) => {
-				const address = config.headers.get('X-Forwarded-For');
-				forwardedFor.push({
+				const value = config.headers.get(header);
+				received.push({
 					url: config.url,
-					address: typeof address === 'string' ? address : undefined,
+					value: typeof value === 'string' ? value : undefined,
 				});
+				if (refusing) {
+					throw Object.assign(new Error('Request failed with status code 400'), {
+						config,
+						response: { status: 400, config },
+					});
+				}
 				return { data: SIGNED_IN, status: 200, statusText: 'OK', headers: {}, config };
 			};
 			return mwn;
@@ -369,28 +382,28 @@ describe('MwnProviderImpl', () => {
 		}
 
 		it('reaches the wiki with every request made for that caller', async () => {
-			const wiki = addressedWiki();
+			const wiki = wikiReceiving('X-Forwarded-For');
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
 			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
 
-			expect(new Set(wiki.forwardedFor.map((request) => request.address))).toEqual(
+			expect(new Set(wiki.received.map((request) => request.value))).toEqual(
 				new Set(['198.51.100.7']),
 			);
 		});
 
 		it("is the current caller's on a connection an earlier caller opened", async () => {
-			const wiki = addressedWiki();
+			const wiki = wikiReceiving('X-Forwarded-For');
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
 			await withRequestFields({ clientAddress: '198.51.100.7' }, () => read(provider));
 			await withRequestFields({ clientAddress: '203.0.113.9' }, () => read(provider));
 
-			expect(wiki.forwardedFor.at(-1)?.address).toBe('203.0.113.9');
+			expect(wiki.received.at(-1)?.value).toBe('203.0.113.9');
 		});
 
 		it('is not sent to a host other than the wiki', async () => {
-			const wiki = addressedWiki();
+			const wiki = wikiReceiving('X-Forwarded-For');
 			const provider = providerOn(wiki, { configs: { a: sample('a') } });
 
 			await withRequestFields({ clientAddress: '198.51.100.7' }, async () => {
@@ -398,7 +411,66 @@ describe('MwnProviderImpl', () => {
 				await mwn.rawRequest({ url: 'https://upload.example/a.png', method: 'get' });
 			});
 
-			expect(wiki.forwardedFor.at(-1)).toEqual({ url: 'https://upload.example/a.png' });
+			expect(wiki.received.at(-1)).toEqual({ url: 'https://upload.example/a.png' });
+		});
+	});
+
+	describe('configured headers', () => {
+		it('reach the wiki with every request, their credential commands run', async () => {
+			const wiki = wikiReceiving('X-Gateway-Key');
+			const provider = providerOn(wiki, {
+				configs: {
+					a: {
+						...sample('a'),
+						headers: {
+							'X-Other': { exec: { command: 'op', args: ['read', 'other'] } },
+							'X-Gateway-Key': { exec: { command: 'op', args: ['read', 'gate'] } },
+						},
+					},
+				},
+				command: async (spec) => spec.exec.args[1] ?? '',
+			});
+
+			const mwn = await provider.get('a');
+			await mwn.request({ action: 'query', meta: 'siteinfo' });
+
+			expect(new Set(wiki.received.map((request) => request.value))).toEqual(new Set(['gate']));
+		});
+
+		it('reach a wiki that signs in with a token, when none of them is Authorization', async () => {
+			const wiki = wikiReceiving('X-Gateway-Key');
+			const provider = providerOn(wiki, {
+				configs: { a: { ...sample('a'), token: 'T', headers: { 'X-Gateway-Key': 'k3y' } } },
+			});
+
+			await provider.get('a');
+
+			expect(wiki.received.at(-1)?.value).toBe('k3y');
+		});
+
+		it('are kept out of the error of a failed request', async () => {
+			const wiki = wikiReceiving('X-Gateway-Key');
+			const provider = providerOn(wiki, {
+				configs: { a: { ...sample('a'), headers: { 'X-Gateway-Key': 'k3y' } } },
+			});
+			const mwn = await provider.get('a');
+			wiki.refuse();
+
+			const refused = await rejectionOf(mwn.request({ action: 'query', meta: 'siteinfo' }));
+
+			expect(JSON.stringify(refused)).not.toContain('k3y');
+		});
+
+		it("refuse a caller's token on a wiki whose headers carry Authorization", async () => {
+			const provider = providerOn(fakeWikis(), {
+				configs: { a: { ...sample('a'), headers: { Authorization: 'Basic bWNwOnMzY3JldA==' } } },
+				runtimeToken: 'TOKEN',
+			});
+
+			await expect(provider.get('a')).rejects.toMatchObject({
+				category: 'authentication',
+				message: expect.stringMatching(/Authorization/),
+			});
 		});
 	});
 

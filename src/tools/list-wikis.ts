@@ -44,8 +44,8 @@ export const listWikis: Tool<Record<string, never>, SharedContext> = {
 		const wikis: WikiSummary[] = await Promise.all(
 			Object.keys(all).map(async (key): Promise<WikiSummary> => {
 				const config = all[key];
-				// The probe reads a public wiki anonymously, without resolving its
-				// credentials, and reports the public server it last read.
+				// The probe reads a public wiki without headers anonymously, without
+				// resolving its credentials, and reports the public server it last read.
 				const identity = await ctx.wikiProbe.inspect(key);
 				const { reachable } = identity;
 				const publicServer = identity.server ?? config.server;
