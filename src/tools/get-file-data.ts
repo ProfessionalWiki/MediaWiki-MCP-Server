@@ -5,7 +5,13 @@ import type { Tool } from '../runtime/tool.ts';
 import type { ToolContext } from '../runtime/context.ts';
 import { fileTitle } from '../wikis/fileTitle.ts';
 import { downloadFile, downloadFilePrefix } from '../wikis/downloadFile.ts';
-import { contentMaxBytes, truncateUtf8, type TruncationInfo } from '../results/truncation.ts';
+import {
+	capRowsByBytes,
+	contentMaxBytes,
+	truncateByBytes,
+	truncateUtf8,
+	type TruncationInfo,
+} from '../results/truncation.ts';
 
 const DEFAULT_IMAGE_WIDTH = 1024;
 const DEFAULT_TEXT_WIDTH = 512;
@@ -15,7 +21,11 @@ const DEFAULT_FILE_DATA_MAX_BYTES = 1_000_000;
 const TRUNCATED_REMEDY =
 	'No narrower read of a file is available. To read the whole file, download it from its url.';
 
+const ORIGINAL_REMEDY = "For its original contents as text, use format='original'.";
+
 const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+const PAGE_SELECTION = /^\d+(-\d+)?(,\s*\d+(-\d+)?)*$/;
 
 // Operator-owned transport/safety backstop on the encoded payload size. Distinct
 // from MCP_CONTENT_MAX_BYTES (a text-body cap) — binary can't be truncated, so
@@ -43,17 +53,25 @@ const inputSchema = {
 			'Pixel width of the scaled rendition, for the image and text formats. A quality/detail knob: in image mode the model caps image tokens regardless of size, so larger mainly means more detail. Defaults to 1024 (512 when format is "text"); values above 1568 are clamped.',
 		),
 	format: z
-		.enum(['image', 'text', 'original'])
+		.enum(['image', 'text', 'original', 'text-layer'])
 		.default('image')
 		.describe(
-			"'image' returns the wiki's rendering of the file as a native image content block the model can view; 'text' returns that rendering's base64 as a text block, for hosts that do not forward image content to the model (base64 text costs far more tokens); 'original' returns the original file's contents as text, for text-based files such as SVG, plain text, JSON or XML. The original file is the upload itself, not its file description page; for that page's wikitext, use get-page.",
+			"'image' returns the wiki's rendering of the file as a native image content block the model can view; 'text' returns that rendering's base64 as a text block, for hosts that do not forward image content to the model (base64 text costs far more tokens); 'original' returns the original file's contents as text, for text-based files such as SVG, plain text, JSON or XML; 'text-layer' returns the text layer the wiki stored for a PDF or DjVu file, page by page. The original file is the upload itself, not its file description page; for that page's wikitext, use get-page.",
+		),
+	pages: z
+		.string()
+		.max(100)
+		.regex(PAGE_SELECTION, "Page numbers and ranges, such as '15-20,47'")
+		.optional()
+		.describe(
+			"Pages whose text format='text-layer' returns, as page numbers counted from 1 and ranges, such as '15-20,47'. Defaults to every page. Refused with other formats.",
 		),
 } as const;
 
 export const getFileData: Tool<typeof inputSchema> = {
 	name: 'get-file-data',
 	description:
-		'Fetches a wiki file server-side and returns its content inline, for clients that cannot reach the wiki host (sandboxed or network-restricted). By default returns a scaled rendition sized by width, as an image the model can view: files MediaWiki can rasterize (images, SVG, PDF, DjVu) come back as an image. With format original, returns the contents of a text-based original file, such as SVG, JSON or XML, truncated at 75000 bytes by default. Other types (audio, video, arbitrary binaries) error; for those, and for metadata or a download URL, use get-file.',
+		'Fetches a wiki file server-side and returns its content inline, for clients that cannot reach the wiki host (sandboxed or network-restricted). By default returns a scaled rendition sized by width, as an image the model can view: files MediaWiki can rasterize (images, SVG, PDF, DjVu) come back as an image. With format original, returns the contents of a text-based original file, such as SVG, JSON or XML, truncated at 75000 bytes by default. With format text-layer, returns the text layer the wiki stored for a PDF or DjVu file as a list of pages, a page without text having no text field. Pages come back whole within 75000 bytes by default, with a marker giving the pages value that fetches the rest; only a first page larger than that is cut. A file the wiki stored no text for, such as a scan without a text layer, errors. Other types (audio, video, arbitrary binaries) error; for those, and for metadata or a download URL, use get-file.',
 	inputSchema,
 	annotations: {
 		title: 'Get file data',
@@ -65,7 +83,10 @@ export const getFileData: Tool<typeof inputSchema> = {
 	failureVerb: 'fetch the file',
 	target: (a) => a.title,
 
-	async handle({ title, width, format }, ctx: ToolContext): Promise<CallToolResult> {
+	async handle({ title, width, format, pages }, ctx: ToolContext): Promise<CallToolResult> {
+		if (pages !== undefined && format !== 'text-layer') {
+			return ctx.format.invalidInput("pages applies only to format='text-layer'.");
+		}
 		const mwn = await ctx.mwn();
 		const effectiveWidth = Math.min(
 			width ?? (format === 'text' ? DEFAULT_TEXT_WIDTH : DEFAULT_IMAGE_WIDTH),
@@ -76,9 +97,10 @@ export const getFileData: Tool<typeof inputSchema> = {
 			action: 'query',
 			titles: fileTitle(title),
 			prop: 'imageinfo',
-			iiprop: 'url|size|mime',
-			// A rendition the original format does not use would still be rendered for the request.
-			...(format === 'original' ? {} : { iiurlwidth: effectiveWidth }),
+			// The page count comes with the size; the text layer, with the metadata.
+			iiprop: format === 'text-layer' ? 'size|mime|metadata' : 'url|size|mime',
+			// A rendition a format does not use would still be rendered for the request.
+			...(format === 'image' || format === 'text' ? { iiurlwidth: effectiveWidth } : {}),
 			formatversion: '2',
 		});
 
@@ -93,6 +115,9 @@ export const getFileData: Tool<typeof inputSchema> = {
 
 		if (format === 'original') {
 			return originalFileResult(mwn, title, page, info, ctx);
+		}
+		if (format === 'text-layer') {
+			return textLayerResult(title, page, info, pages, ctx);
 		}
 		return renditionResult(mwn, title, page, info, format, ctx);
 	},
@@ -123,9 +148,7 @@ async function renditionResult(
 		fetchUrl = info.url;
 	}
 	if (fetchUrl === undefined) {
-		const remedy = isTextBased(info.mime)
-			? "For its original contents as text, use format='original'."
-			: 'Use get-file for its download URL.';
+		const remedy = isTextBased(info.mime) ? ORIGINAL_REMEDY : 'Use get-file for its download URL.';
 		return ctx.format.invalidInput(
 			`File "${title}" (${info.mime ?? 'unknown type'}) cannot be rendered as an image. ${remedy}`,
 		);
@@ -185,8 +208,12 @@ async function originalFileResult(
 	ctx: ToolContext,
 ): Promise<CallToolResult> {
 	if (!isTextBased(info.mime)) {
+		const textLayerHint =
+			pageCountOf(info) === undefined
+				? ''
+				: " For the text layer the wiki stored, use format='text-layer'.";
 		return ctx.format.invalidInput(
-			`Original file contents are returned only for text-based files, such as SVG, plain text, JSON or XML, and "${title}" is ${info.mime ?? 'of unknown type'}. For a rendering to look at, use format='image'; for its download URL, use get-file.`,
+			`Original file contents are returned only for text-based files, such as SVG, plain text, JSON or XML, and "${title}" is ${info.mime ?? 'of unknown type'}. For a rendering to look at, use format='image'; for its download URL, use get-file.${textLayerHint}`,
 		);
 	}
 	if (info.url === undefined) {
@@ -215,6 +242,137 @@ async function originalFileResult(
 	});
 }
 
+interface TextLayerPage {
+	page: number;
+	text?: string;
+}
+
+function textLayerResult(
+	title: string,
+	page: ApiPage,
+	info: ImageInfo,
+	selection: string | undefined,
+	ctx: ToolContext,
+): CallToolResult {
+	const pageCount = pageCountOf(info);
+	const stored = storedPageTexts(info);
+	// Only a file with pages counts: a PNG's metadata has a text entry too, for its text chunks.
+	if (pageCount === undefined || stored.size === 0) {
+		const remedy = isTextBased(info.mime)
+			? ORIGINAL_REMEDY
+			: "For a rendering to look at, use format='image'.";
+		return ctx.format.invalidInput(
+			`The wiki stored no text layer for "${title}" (${info.mime ?? 'unknown type'}). ${remedy}`,
+		);
+	}
+	const selected = selectedPages(selection ?? `1-${pageCount}`, pageCount);
+	if (selected === undefined) {
+		return ctx.format.invalidInput(
+			`"${title}" ends at page ${pageCount}, so pages='${selection}' names pages it does not have.`,
+		);
+	}
+	const entries = selected.map((n): TextLayerPage => {
+		const text = stored.get(n);
+		return text === undefined ? { page: n } : { page: n, text };
+	});
+	return ctx.format.ok({
+		title: page.title,
+		mime: info.mime,
+		pageCount,
+		...fitTextLayerToBudget(entries),
+	});
+}
+
+function pageCountOf(info: ImageInfo): number | undefined {
+	return (info as ImageInfo & { pagecount?: number }).pagecount;
+}
+
+// The wiki keys each page's text by its index from 0. A scan stores no entries,
+// or one blank entry per page.
+function storedPageTexts(info: ImageInfo): Map<number, string> {
+	const texts = new Map<number, string>();
+	const stored: unknown = info.metadata?.find((item) => item.name === 'text')?.value;
+	if (!Array.isArray(stored)) {
+		return texts;
+	}
+	for (const entry of stored) {
+		if (typeof entry.value === 'string' && entry.value.trim() !== '') {
+			texts.set(Number(entry.name) + 1, entry.value);
+		}
+	}
+	return texts;
+}
+
+/** The pages a selection names, in page order, or undefined when it names one the file lacks. */
+function selectedPages(selection: string, pageCount: number): number[] | undefined {
+	const selected = new Set<number>();
+	for (const range of selection.split(',')) {
+		const [first, last = first] = range.split('-').map(Number);
+		const from = Math.min(first, last);
+		const to = Math.max(first, last);
+		if (from < 1 || to > pageCount) {
+			return undefined;
+		}
+		for (let n = from; n <= to; n++) {
+			selected.add(n);
+		}
+	}
+	return [...selected].sort((a, b) => a - b);
+}
+
+// A first page larger than the whole budget is cut to fit rather than left out,
+// since asking for it again would return nothing.
+function fitTextLayerToBudget(entries: TextLayerPage[]): {
+	textLayer: TextLayerPage[];
+	truncation?: TruncationInfo;
+} {
+	const capped = capRowsByBytes(entries);
+	if (!capped.truncated) {
+		return { textLayer: entries };
+	}
+	if (capped.rows.length > 0) {
+		return {
+			textLayer: capped.rows,
+			truncation: {
+				reason: 'more-available',
+				returnedCount: capped.rows.length,
+				itemNoun: 'pages',
+				toolName: 'get-file-data',
+				continueWith: { param: 'pages', value: pageRanges(entries.slice(capped.rows.length)) },
+			},
+		};
+	}
+	const [first, ...rest] = entries;
+	const text = first.text ?? '';
+	const entryBytes =
+		Buffer.byteLength(JSON.stringify(first), 'utf8') - Buffer.byteLength(text, 'utf8');
+	const cut = truncateByBytes(text, contentMaxBytes() - entryBytes);
+	return {
+		textLayer: [{ page: first.page, text: cut.text }],
+		truncation: contentTruncation(
+			cut.returnedBytes,
+			cut.totalBytes,
+			`text of page ${first.page}`,
+			rest.length > 0
+				? `To read the pages after it, set pages='${pageRanges(rest)}'.`
+				: 'No narrower read of a page is available.',
+		),
+	};
+}
+
+function pageRanges(entries: TextLayerPage[]): string {
+	const ranges: [number, number][] = [];
+	for (const { page } of entries) {
+		const last = ranges.at(-1);
+		if (last !== undefined && last[1] === page - 1) {
+			last[1] = page;
+		} else {
+			ranges.push([page, page]);
+		}
+	}
+	return ranges.map(([from, to]) => (from === to ? String(from) : `${from}-${to}`)).join(',');
+}
+
 function isTextBased(mime: string | undefined): boolean {
 	if (mime === undefined) {
 		return false;
@@ -241,7 +399,14 @@ function originalFilePayload(
 	return {
 		originalFile: contents,
 		...(cut.truncated
-			? { truncation: contentTruncation(cut.returnedBytes, size ?? head.length) }
+			? {
+					truncation: contentTruncation(
+						cut.returnedBytes,
+						size ?? head.length,
+						'original file',
+						TRUNCATED_REMEDY,
+					),
+				}
 			: {}),
 	};
 }
@@ -254,13 +419,18 @@ function decodeUtf8(bytes: Buffer): string | undefined {
 	}
 }
 
-function contentTruncation(returnedBytes: number, totalBytes: number): TruncationInfo {
+function contentTruncation(
+	returnedBytes: number,
+	totalBytes: number,
+	itemNoun: string,
+	remedyHint: string,
+): TruncationInfo {
 	return {
 		reason: 'content-truncated',
 		returnedBytes,
 		totalBytes,
-		itemNoun: 'original file',
+		itemNoun,
 		toolName: 'get-file-data',
-		remedyHint: TRUNCATED_REMEDY,
+		remedyHint,
 	};
 }

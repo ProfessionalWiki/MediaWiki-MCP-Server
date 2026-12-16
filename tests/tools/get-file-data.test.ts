@@ -7,6 +7,7 @@ import { getFileData } from '../../src/tools/get-file-data.ts';
 import { dispatch } from '../../src/runtime/dispatcher.ts';
 import { assertStructuredData, assertStructuredError } from '../helpers/structuredResult.ts';
 import { rejectionOf } from '../helpers/rejectionOf.ts';
+import { assertRefusedArgument, callTool } from '../helpers/callTool.ts';
 
 // Build an action=query&prop=imageinfo response. `info` is the imageinfo[0]
 // object; pass `missing: true` for a missing-page response.
@@ -531,5 +532,317 @@ describe("get-file-data with format 'original'", () => {
 			originalFile: 'a'.repeat(10),
 			truncation: { reason: 'content-truncated', returnedBytes: 10, totalBytes: 25 },
 		});
+	});
+});
+
+interface StoredPageText {
+	name: number;
+	value: string;
+}
+
+// A file described as the wiki's API describes it: its page count comes with its
+// size and its metadata only when asked for.
+function fileWithMetadata(
+	mime: string,
+	pageCount: number | undefined,
+	metadata: { name: string; value: unknown }[],
+): MockMwn {
+	return createMockMwn({
+		request: vi.fn(async ({ iiprop }: { iiprop: string }) => {
+			const props = iiprop.split('|');
+			return imageinfoResponse({
+				mime,
+				...(props.includes('size') ? { size: 54321, pagecount: pageCount } : {}),
+				...(props.includes('metadata') ? { metadata } : {}),
+			});
+		}),
+	});
+}
+
+// The text layer as the wiki stores it, keyed by page index from 0.
+function pdfWithStoredText(pageCount: number, text: StoredPageText[]): MockMwn {
+	return fileWithMetadata('application/pdf', pageCount, [
+		{ name: 'Pages', value: String(pageCount) },
+		{ name: 'text', value: text },
+	]);
+}
+
+function pdfWithPages(texts: string[]): MockMwn {
+	return pdfWithStoredText(
+		texts.length,
+		texts.map((value, name) => ({ name, value })),
+	);
+}
+
+function getTextLayer(mock: MockMwn, pages?: string): Promise<CallToolResult> {
+	return getFileData.handle({ title: 'Manual.pdf', format: 'text-layer', pages }, contextOn(mock));
+}
+
+function callGetTextLayer(mock: MockMwn, pages: string): Promise<CallToolResult> {
+	return callTool(contextOn(mock), 'get-file-data', {
+		title: 'Manual.pdf',
+		format: 'text-layer',
+		pages,
+	});
+}
+
+describe("get-file-data with format 'text-layer'", () => {
+	it('returns the text the wiki stored for each page, numbered from 1', async () => {
+		const result = await getTextLayer(pdfWithPages(['Contents', 'Chapter 1', 'Chapter 2']));
+
+		expect(assertStructuredData(result)).toMatchObject({
+			pageCount: 3,
+			textLayer: [
+				{ page: 1, text: 'Contents' },
+				{ page: 2, text: 'Chapter 1' },
+				{ page: 3, text: 'Chapter 2' },
+			],
+		});
+	});
+
+	it('returns only the pages asked for', async () => {
+		const mock = pdfWithPages(['one', 'two', 'three', 'four', 'five', 'six']);
+
+		const result = await getTextLayer(mock, '2-3,5');
+
+		expect(assertStructuredData(result).textLayer).toEqual([
+			{ page: 2, text: 'two' },
+			{ page: 3, text: 'three' },
+			{ page: 5, text: 'five' },
+		]);
+	});
+
+	it('returns each page once, in page order, however the selection names it', async () => {
+		const mock = pdfWithPages(['one', 'two', 'three', 'four', 'five', 'six']);
+
+		const result = await getTextLayer(mock, '5-4,2,3-2');
+
+		expect(assertStructuredData(result).textLayer).toEqual([
+			{ page: 2, text: 'two' },
+			{ page: 3, text: 'three' },
+			{ page: 4, text: 'four' },
+			{ page: 5, text: 'five' },
+		]);
+	});
+
+	it('accepts a space after a comma in the selection', async () => {
+		const result = await callGetTextLayer(pdfWithPages(['one', 'two', 'three']), '1, 3');
+
+		expect(assertStructuredData(result).textLayer).toEqual([
+			{ page: 1, text: 'one' },
+			{ page: 3, text: 'three' },
+		]);
+	});
+
+	it.each([
+		[
+			'left out',
+			[
+				{ name: 0, value: 'Title page' },
+				{ name: 2, value: 'Index' },
+			],
+		],
+		[
+			'empty',
+			[
+				{ name: 0, value: 'Title page' },
+				{ name: 1, value: '' },
+				{ name: 2, value: 'Index' },
+			],
+		],
+		[
+			'whitespace',
+			[
+				{ name: 0, value: 'Title page' },
+				{ name: 1, value: '\n ' },
+				{ name: 2, value: 'Index' },
+			],
+		],
+	])('lists a page whose stored text is %s without a text field', async (_, stored) => {
+		const result = await getTextLayer(pdfWithStoredText(3, stored));
+
+		expect(assertStructuredData(result).textLayer).toEqual([
+			{ page: 1, text: 'Title page' },
+			{ page: 2 },
+			{ page: 3, text: 'Index' },
+		]);
+	});
+
+	it('leaves out text stored past the last page', async () => {
+		const mock = pdfWithStoredText(2, [
+			{ name: 0, value: 'one' },
+			{ name: 1, value: 'two' },
+			{ name: 2, value: 'stray' },
+		]);
+
+		const result = await getTextLayer(mock);
+
+		expect(assertStructuredData(result).textLayer).toEqual([
+			{ page: 1, text: 'one' },
+			{ page: 2, text: 'two' },
+		]);
+	});
+
+	it.each(['2-4', '0-2'])(
+		'refuses pages=%s the file does not have, naming its last page',
+		async (pages) => {
+			const result = await getTextLayer(pdfWithPages(['one', 'two', 'three']), pages);
+
+			expect(assertStructuredError(result, 'invalid_input').message).toMatch(/\b3\b/);
+		},
+	);
+
+	it('refuses pages that are not page numbers and ranges', async () => {
+		const result = await callGetTextLayer(pdfWithPages(['one', 'two']), '1 to 3');
+
+		expect(assertRefusedArgument(result)).toContain('pages');
+	});
+
+	it('refuses a selection longer than any document needs', async () => {
+		const result = await callGetTextLayer(pdfWithPages(['one', 'two']), `${'1-2,'.repeat(250)}1`);
+
+		expect(assertRefusedArgument(result)).toContain('pages');
+	});
+
+	it.each([
+		['no text layer', []],
+		['an empty text layer', [{ name: 'text', value: [] }]],
+		[
+			'only blank pages',
+			[
+				{
+					name: 'text',
+					value: [
+						{ name: 0, value: '' },
+						{ name: 1, value: '\n' },
+					],
+				},
+			],
+		],
+	])("points a PDF whose metadata has %s to format='image'", async (_, text) => {
+		const mock = fileWithMetadata('application/pdf', 2, [{ name: 'Pages', value: '2' }, ...text]);
+
+		const result = await getTextLayer(mock);
+
+		expect(assertStructuredError(result, 'invalid_input').message).toContain("format='image'");
+	});
+
+	it('refuses a file without pages, whatever text its metadata holds', async () => {
+		const mock = fileWithMetadata('image/png', undefined, [
+			{ name: 'text', value: [{ name: 'ImageDescription', value: 'A diagram' }] },
+		]);
+
+		const result = await getTextLayer(mock);
+
+		assertStructuredError(result, 'invalid_input');
+	});
+
+	it("points a text file asked for its text layer to format='original'", async () => {
+		const result = await getTextLayer(fileWithMetadata('application/json', undefined, []));
+
+		expect(assertStructuredError(result, 'invalid_input').message).toContain("format='original'");
+	});
+
+	it("points a PDF asked for as format='original' to its text layer", async () => {
+		const result = await getFileData.handle(
+			{ title: 'Manual.pdf', format: 'original' },
+			contextOn(pdfWithPages(['one', 'two'])),
+		);
+
+		expect(assertStructuredError(result, 'invalid_input').message).toContain("format='text-layer'");
+	});
+
+	it('refuses pages with a format other than text-layer', async () => {
+		const result = await getFileData.handle(
+			{ title: 'Manual.pdf', format: 'image', pages: '93' },
+			contextOn(mwnWith(IMAGE_INFO)),
+		);
+
+		expect(assertStructuredError(result, 'invalid_input').message).toContain('text-layer');
+	});
+
+	it('asks the wiki for no rendition when reading the text layer', async () => {
+		const mock = pdfWithPages(['one']);
+
+		await getTextLayer(mock);
+
+		expect(mock.request.mock.calls[0][0]).not.toHaveProperty('iiurlwidth');
+	});
+
+	it('carries no truncation marker when every page fits the budget', async () => {
+		const result = await getTextLayer(pdfWithPages(['one', 'two']));
+
+		expect(assertStructuredData(result)).not.toHaveProperty('truncation');
+	});
+
+	it('returns whole pages within the budget and names the pages asked for past it', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '60');
+		const mock = pdfWithPages(['aaaa', 'bbbb', 'cccc', 'dddd', 'eeee', 'ffff']);
+
+		const result = await getTextLayer(mock, '1-4,6');
+
+		expect(assertStructuredData(result)).toMatchObject({
+			textLayer: [
+				{ page: 1, text: 'aaaa' },
+				{ page: 2, text: 'bbbb' },
+			],
+			truncation: {
+				reason: 'more-available',
+				returnedCount: 2,
+				continueWith: { param: 'pages', value: '3-4,6' },
+			},
+		});
+	});
+
+	it('measures the budget in bytes, not characters', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '50');
+
+		const result = await getTextLayer(pdfWithPages(['ééééé', 'b']));
+
+		expect(assertStructuredData(result).textLayer).toEqual([{ page: 1, text: 'ééééé' }]);
+	});
+
+	it('counts pages without text against the budget', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '100');
+		const mock = pdfWithStoredText(30, [{ name: 29, value: 'The end' }]);
+
+		const result = await getTextLayer(mock);
+
+		expect(assertStructuredData(result).truncation).toMatchObject({ reason: 'more-available' });
+	});
+
+	it('leaves a later page larger than the whole budget for the next call', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '30');
+		const mock = pdfWithPages(['aa', 'b'.repeat(40), 'cc']);
+
+		const result = await getTextLayer(mock);
+
+		expect(assertStructuredData(result)).toMatchObject({
+			textLayer: [{ page: 1, text: 'aa' }],
+			truncation: { continueWith: { param: 'pages', value: '2-3' } },
+		});
+	});
+
+	it('cuts a first page larger than the whole budget to fit it and names the pages after it', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '50');
+		const mock = pdfWithPages(['a'.repeat(60), 'bb', 'cc']);
+
+		const result = await getTextLayer(mock);
+
+		const data = assertStructuredData(result);
+		const [page] = data.textLayer;
+		expect(page.text).toMatch(/^a+$/);
+		expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(50);
+		expect(data.truncation).toMatchObject({ returnedBytes: page.text.length, totalBytes: 60 });
+		expect(data.truncation.remedyHint).toContain("pages='2-3'");
+	});
+
+	it('names no further pages when the only page asked for is cut', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '30');
+		const mock = pdfWithPages(['a'.repeat(40), 'bb']);
+
+		const result = await getTextLayer(mock, '1');
+
+		expect(assertStructuredData(result).truncation.remedyHint).not.toContain('pages=');
 	});
 });

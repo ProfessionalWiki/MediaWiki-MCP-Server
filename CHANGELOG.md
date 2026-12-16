@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+
+- `get-file-data` with `format: 'text-layer'` returns the text layer the wiki stored for a PDF or DjVu file, page by page, and `pages` selects which pages, such as `'15-20,47'`. A response holds the pages that fit `MCP_CONTENT_MAX_BYTES` (default 75000 bytes), and a marker names the pages left out.
+
 ## [0.26.0] - 2026-12-15
 
 ### Added
