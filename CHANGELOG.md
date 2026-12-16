@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ### Fixed
 
 - An HTTP 401 from a wiki's API is reported as `authentication` instead of `upstream_failure`.
+- Over HTTP, the server no longer sends the caller's IP address (`X-Forwarded-For`) on to another host the wiki
+  redirects to, which it did from 0.25.0 when installed through npm or npx with `axios` 1.17 or earlier. The server
+  now requires `axios` 1.18.0 or later.
 
 ## [0.26.0] - 2026-12-15
 
