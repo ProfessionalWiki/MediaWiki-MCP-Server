@@ -79,11 +79,21 @@ export function parseEnvelope(text: string | undefined): ParsedEnvelope {
 }
 
 export function detectTruncation(result: CallToolResult): boolean {
-	const sc = result.structuredContent;
-	if (sc !== undefined && sc !== null && typeof sc === 'object') {
-		return 'truncation' in sc;
+	const sc = result.structuredContent ?? {};
+	return (
+		hasTruncation(sc) ||
+		Object.values(sc).some((value) => Array.isArray(value) && value.some(hasTruncation))
+	);
+}
+
+// A list marks a cut entry on the entry itself. A row's own column can be named
+// truncation, so only a marker counts.
+function hasTruncation(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null || !('truncation' in value)) {
+		return false;
 	}
-	return false;
+	const { truncation } = value;
+	return typeof truncation === 'object' && truncation !== null && 'reason' in truncation;
 }
 
 export function extractUpstreamStatus(err: unknown): number | undefined {

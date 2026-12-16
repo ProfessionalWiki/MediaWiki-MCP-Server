@@ -5,7 +5,7 @@ import type { Tool } from '../runtime/tool.ts';
 import type { ToolContext } from '../runtime/context.ts';
 import { buildPageUrl } from '../wikis/utils.ts';
 import {
-	contentMaxBytes,
+	fitToByteBudget,
 	truncateByBytes,
 	type TruncatedContent,
 	type TruncationInfo,
@@ -194,59 +194,32 @@ async function buildPageEntry(
 	return entry;
 }
 
-// The byte budget is a response budget, not a per-body one: it was applied to
-// each body on its own, so a call for the maximum 50 titles could return 50
-// times it.
-//
-// Pages are kept whole, in the order asked for, while the bodies returned stay
-// inside the budget; the first page that does not fit ends the response and it
-// and the rest are named instead. Cutting into a page nobody can finish reading
-// serves no one, and this tool is used to sync and diff whole pages. The one
-// exception is a first page larger than the whole budget, which is cut rather
-// than dropped, so a caller still receives something. At most one page's body
-// is ever cut, and it is always the first. Only bodies are counted; the
-// metadata around them is small and fixed.
+// Kept whole: this tool is used to sync and diff whole pages.
 async function fitToResponseBudget(
 	mwn: Mwn,
 	ctx: ToolContext,
 	entries: PageEntry[],
 ): Promise<{ pages: PageEntry[]; omitted: string[] }> {
-	const budget = contentMaxBytes();
-	const pages: PageEntry[] = [];
-	let used = 0;
-	let keptABody = false;
-	for (const [index, entry] of entries.entries()) {
-		if (entry.source === undefined) {
-			pages.push(entry);
-			continue;
-		}
-		const size = Buffer.byteLength(entry.source, 'utf8');
-		// Keyed on whether any body has been kept, not on the position: an
-		// earlier entry can carry no body at all — a revision whose text the wiki
-		// withholds — and dropping the first real one would answer a request for
-		// source with no source anywhere in the response.
-		if (!keptABody && size > budget) {
-			const truncated = truncateByBytes(entry.source, budget);
-			pages.push({
-				...entry,
-				source: truncated.text,
-				truncation: await cutTruncation(mwn, ctx, entry, truncated),
-			});
-			used = truncated.returnedBytes;
-			keptABody = true;
-			continue;
-		}
-		if (used + size > budget) {
-			// Named as the caller named them: a page it asked for by a redirect or
-			// an unnormalised title is one it cannot otherwise account for.
-			const omitted = entries.slice(index).map((e) => e.requestedTitle ?? e.title ?? '');
-			return { pages, omitted };
-		}
-		pages.push(entry);
-		used += size;
-		keptABody = true;
+	const fit = fitToByteBudget(
+		entries.map((entry) =>
+			entry.source === undefined ? 0 : Buffer.byteLength(entry.source, 'utf8'),
+		),
+		0,
+	);
+	const pages = entries.slice(0, fit.count);
+	if (fit.cutTo !== undefined) {
+		const entry = entries[fit.count];
+		const truncated = truncateByBytes(entry.source ?? '', fit.cutTo);
+		pages.push({
+			...entry,
+			source: truncated.text,
+			truncation: await cutTruncation(mwn, ctx, entry, truncated),
+		});
 	}
-	return { pages, omitted: [] };
+	// Named as the caller named them: a page it asked for by a redirect or an
+	// unnormalised title is one it cannot otherwise account for.
+	const omitted = entries.slice(pages.length).map((e) => e.requestedTitle ?? e.title ?? '');
+	return { pages, omitted };
 }
 
 async function cutTruncation(

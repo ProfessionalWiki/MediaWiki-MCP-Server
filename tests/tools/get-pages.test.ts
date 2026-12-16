@@ -750,16 +750,28 @@ describe('get-pages response budget', () => {
 	});
 
 	// An earlier entry can carry no body at all — a revision whose text the wiki
-	// withholds — and dropping the first real one would answer a request for
-	// source with no source anywhere in the response.
-	it('cuts the first page that has a body, not the first page', async () => {
-		const ctx = pagesOfSize([undefined, 1500]);
+	// withholds — or an empty one, and dropping the first real one would answer a
+	// request for source with no source anywhere in the response.
+	it.each([
+		['no body', undefined],
+		['an empty body', 0],
+	])('cuts the first page that has text, after a page with %s', async (_, size) => {
+		const ctx = pagesOfSize([size, 1500]);
 
 		const text = assertStructuredSuccess(await read(ctx, ['P1', 'P2']));
 
 		expect(text).toContain('Title: P2');
 		expect(text).toContain('  Reason: content-truncated');
 		expect(text).toMatch(/Source:\n\nx{1000}/);
+	});
+
+	it('names every page after a cut page, a page without a body included', async () => {
+		const ctx = pagesOfSize([1500, undefined]);
+
+		const text = assertStructuredSuccess(await read(ctx, ['P1', 'P2']));
+
+		expect(text).not.toContain('Title: P2');
+		expect(text).toContain('    Value: P2');
 	});
 
 	// A page asked for by a redirect or an unnormalised title must come back
