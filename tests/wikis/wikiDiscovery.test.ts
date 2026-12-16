@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { LookupAddress } from 'node:dns';
 
-vi.mock('../../src/outbound/httpFetch.ts', () => ({
+vi.mock('../../src/outbound/httpFetch.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/outbound/httpFetch.ts')>()),
 	makeApiRequest: vi.fn(),
 	fetchPageHtml: vi.fn(),
 }));
@@ -10,7 +11,7 @@ vi.mock('../../src/outbound/ssrfGuard.ts', () => ({
 	assertPublicDestination: vi.fn(),
 }));
 
-import { makeApiRequest, fetchPageHtml } from '../../src/outbound/httpFetch.ts';
+import { makeApiRequest, fetchPageHtml, HttpStatusError } from '../../src/outbound/httpFetch.ts';
 import { assertPublicDestination } from '../../src/outbound/ssrfGuard.ts';
 import { discoverWiki } from '../../src/wikis/wikiDiscovery.ts';
 import { WikiTimeoutError } from '../../src/errors/wikiTimeoutError.ts';
@@ -158,9 +159,44 @@ describe('discoverWiki', () => {
 			discoverWiki('https://public.example/wiki/Main_Page', budget()),
 		).resolves.toBeNull();
 	});
+
+	it('reports a host that asks for HTTP authentication as an authentication failure', async () => {
+		vi.mocked(makeApiRequest).mockRejectedValue(
+			new HttpStatusError(401, 'https://private.example/w/api.php'),
+		);
+
+		const err = await rejectionOf(discoverWiki('https://private.example/wiki/Main_Page', budget()));
+
+		expect(err).toMatchObject({
+			category: 'authentication',
+			upstreamStatus: 401,
+			message: expect.stringMatching(/HTTP authentication/),
+		});
+	});
+
+	it('finds a wiki at a later script path after an earlier one asks for HTTP authentication', async () => {
+		vi.mocked(makeApiRequest)
+			.mockRejectedValueOnce(new HttpStatusError(401, 'https://public.example/w/api.php'))
+			.mockResolvedValueOnce({
+				query: {
+					general: {
+						sitename: 'Public Wiki',
+						scriptpath: '',
+						articlepath: '/wiki/$1',
+						server: 'https://public.example',
+						servername: 'public.example',
+					},
+				},
+			});
+
+		await expect(
+			discoverWiki('https://public.example/wiki/Main_Page', budget()),
+		).resolves.toMatchObject({ servername: 'public.example', scriptpath: '' });
+	});
+
 	it('falls through a wrong script path to the next candidate', async () => {
 		vi.mocked(makeApiRequest)
-			.mockRejectedValueOnce(new Error('HTTP error! status: 404 for URL: /w/api.php'))
+			.mockRejectedValueOnce(new HttpStatusError(404, 'https://public.example/w/api.php'))
 			.mockResolvedValueOnce({
 				query: {
 					general: {

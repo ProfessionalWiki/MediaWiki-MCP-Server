@@ -11,7 +11,7 @@ export type ErrorCategory =
 	| 'authentication';
 
 /**
- * A failure its pack already classified, from a transport of the pack's own
+ * A failure classified where it was raised, such as by a pack's own transport
  * rather than mwn. Thrown like any other failure, so the caller and the logs
  * see it the way they see every tool's.
  */
@@ -150,6 +150,10 @@ export function classifyError(
 		return { category: 'upstream_failure', code: 'request-timeout' };
 	}
 	if (err !== null && typeof err === 'object') {
+		// Refused at the HTTP level, so it carries no MediaWiki error code.
+		if ((err as { response?: { status?: unknown } }).response?.status === 401) {
+			return { category: 'authentication' };
+		}
 		const code = (err as { code?: unknown }).code;
 		if (typeof code === 'string') {
 			// Core first: a pack cannot reinterpret a code the wiki already defines,

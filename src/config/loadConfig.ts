@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { validateHeaderName } from 'node:http';
 import { logger } from '../runtime/logger.ts';
 import { errorMessage } from '../errors/errorMessage.ts';
 import { wikiKeyProblem, wikiKeyProblemMessage } from '../runtime/wikiKey.ts';
@@ -35,6 +36,12 @@ export interface WikiConfig {
 	 * Password requested from Special:BotPasswords.
 	 */
 	password?: string | ExecSecret | null;
+	/**
+	 * HTTP headers sent with every request to the wiki's own origin, such as the
+	 * credentials a web server in front of MediaWiki asks for. Each value is a
+	 * secret, resolved like `password`.
+	 */
+	headers?: Record<string, string | ExecSecret> | null;
 	/**
 	 * OAuth 2.0 client identifier registered at
 	 * Special:OAuthConsumerRegistration/propose/oauth2 on this wiki.
@@ -183,6 +190,22 @@ export function isCredentialConfigured(value: string | ExecSecret | null | undef
 	return value !== null && value !== undefined;
 }
 
+export function usesOAuthSignIn<T extends { oauth2ClientId?: string | null }>(
+	wiki: T,
+): wiki is T & { oauth2ClientId: string } {
+	return typeof wiki.oauth2ClientId === 'string' && wiki.oauth2ClientId.trim() !== '';
+}
+
+export function sendsHeaders(wiki: Pick<WikiConfig, 'headers'>): boolean {
+	return Object.keys(wiki.headers ?? {}).length > 0;
+}
+
+export function setsAuthorization(
+	headers: Readonly<Record<string, unknown>> | null | undefined,
+): boolean {
+	return Object.keys(headers ?? {}).some((name) => name.toLowerCase() === 'authorization');
+}
+
 const SECRET_FIELDS = ['token', 'username', 'password'] as const;
 type SecretFieldName = (typeof SECRET_FIELDS)[number];
 
@@ -217,7 +240,7 @@ function replaceEnvVarsInObject(obj: unknown, env: NodeJS.ProcessEnv): unknown {
 function resolveSecretField(
 	raw: unknown,
 	wikiKey: string,
-	fieldName: SecretFieldName,
+	fieldName: string,
 	env: NodeJS.ProcessEnv,
 ): string | ExecSecret | null | undefined {
 	if (raw === null || raw === undefined) {
@@ -335,6 +358,8 @@ function resolveWiki(raw: unknown, wikiKey: string, env: NodeJS.ProcessEnv): Wik
 	for (const [fieldKey, fieldValue] of Object.entries(src)) {
 		if (isSecretField(fieldKey)) {
 			resolved[fieldKey] = resolveSecretField(fieldValue, wikiKey, fieldKey, env);
+		} else if (fieldKey === 'headers') {
+			resolved[fieldKey] = resolveHeaders(fieldValue, wikiKey, env);
 		} else {
 			resolved[fieldKey] = replaceEnvVarsInObject(fieldValue, env);
 		}
@@ -344,6 +369,36 @@ function resolveWiki(raw: unknown, wikiKey: string, env: NodeJS.ProcessEnv): Wik
 	}
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- post-JSON.parse boundary; ajv-validated WikiConfig parsing is a separate follow-up
 	return resolved as unknown as WikiConfig;
+}
+
+function resolveHeaders(
+	raw: unknown,
+	wikiKey: string,
+	env: NodeJS.ProcessEnv,
+): Record<string, string | ExecSecret> | null | undefined {
+	if (raw === null || raw === undefined) {
+		return raw;
+	}
+	if (typeof raw !== 'object' || Array.isArray(raw)) {
+		throw new Error(
+			`Config error: wikis.${wikiKey}.headers must be an object mapping header names to values`,
+		);
+	}
+
+	const headers: Record<string, string | ExecSecret> = {};
+	for (const [name, value] of Object.entries(raw)) {
+		assertHeaderName(name, wikiKey);
+		if (name.toLowerCase() === 'cookie') {
+			throw new Error(
+				`Config error: wikis.${wikiKey}.headers cannot set Cookie, which clashes with the wiki's session cookies`,
+			);
+		}
+		const resolved = resolveSecretField(value, wikiKey, `headers.${name}`, env);
+		if (resolved !== null && resolved !== undefined && isCredentialConfigured(resolved)) {
+			headers[name] = resolved;
+		}
+	}
+	return headers;
 }
 
 /**
@@ -379,7 +434,40 @@ export function parseConfig(
 	}
 	applyOAuth2ClientIdOverride(wikis, defaultWiki, env);
 	applyOAuth2ClientSecretOverride(wikis, defaultWiki, env);
+	for (const [key, wiki] of Object.entries(wikis)) {
+		assertHeadersFitSignIn(wiki, key);
+	}
 	return { defaultWiki, wikis, allowWikiManagement, uploadDirs };
+}
+
+// axios trims a name before sending it, so a name with spaces would escape the
+// checks on it and the redaction of what was sent.
+function assertHeaderName(name: string, wikiKey: string): void {
+	try {
+		validateHeaderName(name);
+	} catch {
+		throw new Error(
+			`Config error: wikis.${wikiKey}.headers.${name} is not a valid HTTP header name`,
+		);
+	}
+}
+
+// OAuth sign-in reaches the wiki through requests that do not carry the headers,
+// and a token travels in the Authorization header itself.
+function assertHeadersFitSignIn(wiki: WikiConfig, wikiKey: string): void {
+	if (!sendsHeaders(wiki)) {
+		return;
+	}
+	if (usesOAuthSignIn(wiki)) {
+		throw new Error(
+			`Config error: wikis.${wikiKey}.headers cannot be combined with oauth2ClientId, as OAuth sign-in does not send them. Use a bot password or a token instead.`,
+		);
+	}
+	if (isCredentialConfigured(wiki.token) && setsAuthorization(wiki.headers)) {
+		throw new Error(
+			`Config error: wikis.${wikiKey}.headers cannot set Authorization alongside token, which is sent in that header`,
+		);
+	}
 }
 
 /**

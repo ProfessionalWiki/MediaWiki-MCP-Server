@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import type { Request, RequestHandler, Response } from 'express';
 import type { McpHttpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { hasStaticCredentials, usesOAuthSignIn, type AuthPolicy } from '../runtime/authShape.ts';
+import { hasStaticCredentials, type AuthPolicy } from '../runtime/authShape.ts';
 import type { Metrics } from '../runtime/metrics.ts';
 import { withRequestContext, type RuntimeToken } from '../runtime/requestContext.ts';
-import type { WikiConfig } from '../config/loadConfig.ts';
+import { usesOAuthSignIn, type WikiConfig } from '../config/loadConfig.ts';
 import type { WikiRegistry } from '../wikis/wikiRegistry.ts';
 import { resolvePublicBase } from '../auth/protectedResource.ts';
 import {

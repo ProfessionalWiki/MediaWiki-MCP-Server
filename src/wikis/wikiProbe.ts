@@ -1,7 +1,7 @@
 import type { makeApiRequest } from '../outbound/httpFetch.ts';
 import type { WikiRegistry } from './wikiRegistry.ts';
 import type { MwnProvider } from './mwnProvider.ts';
-import type { WikiConfig } from '../config/loadConfig.ts';
+import { sendsHeaders, type WikiConfig } from '../config/loadConfig.ts';
 import { normalizeServer } from './normalizeServer.ts';
 import { normalizeArticlePath } from './articlePath.ts';
 import { withCallBounds } from './abortableMwn.ts';
@@ -52,7 +52,8 @@ export type LicenseInfo = { url: string; title: string };
  * snapshot: the one siteinfo source, which extension gating, list-wikis, links,
  * search scope, the content language and the wiki resources all read. The
  * probe is anonymous, except for a wiki that keeps anonymous users from
- * reading, which it asks through the wiki's own session.
+ * reading or whose web server wants configured headers, which it asks through
+ * the wiki's own session.
  */
 export interface WikiProbe {
 	/**
@@ -188,14 +189,15 @@ export class WikiProbeImpl implements WikiProbe {
 	}
 
 	// A wiki that keeps anonymous users from reading refuses siteinfo too, so it
-	// is asked through its own session: at once when configured private, otherwise
-	// once the anonymous probe is refused. Only then, so that a public wiki's
-	// credentials, which may run a command to resolve, are left alone.
+	// is asked through its own session: at once when configured private or when
+	// its web server wants the configured headers, otherwise once the anonymous
+	// probe is refused. Only then, so that a public wiki's credentials, which may
+	// run a command to resolve, are left alone.
 	private async readSiteInfo(
 		wikiKey: string,
 		config: Readonly<WikiConfig>,
 	): Promise<SiteInfoResponse> {
-		if (config.private !== true) {
+		if (config.private !== true && !sendsHeaders(config)) {
 			const data = await this.request<SiteInfoResponse>(
 				`${config.server}${config.scriptpath}/api.php`,
 				SITEINFO_QUERY,

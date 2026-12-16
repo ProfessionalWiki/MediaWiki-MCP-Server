@@ -17,7 +17,7 @@ import {
 import { structuredResult } from '../results/response.ts';
 import { checkWikiCapability, isWriteTool } from './wikiCapability.ts';
 import { monotonicNow } from './clock.ts';
-import { usesOAuthSignIn } from './authShape.ts';
+import { usesOAuthSignIn } from '../config/loadConfig.ts';
 
 // The budget can expire before a write is submitted or after it is in flight,
 // and the server cannot tell which. A caller that replays an append assuming it

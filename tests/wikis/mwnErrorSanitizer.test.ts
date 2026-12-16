@@ -21,6 +21,15 @@ describe('redactAuthorizationHeader', () => {
 		expect((err as any).request.path).toBe('/w/api.php');
 	});
 
+	it('redacts a header the request marks sensitive, whatever its case', () => {
+		const err = Object.assign(new Error('boom'), {
+			config: { headers: { 'X-Gateway-Key': 'k3y' }, sensitiveHeaders: ['X-GATEWAY-KEY'] },
+		});
+		redactAuthorizationHeader(err);
+		// oxlint-disable-next-line typescript/no-explicit-any
+		expect((err as any).config.headers['X-Gateway-Key']).toBe('[REDACTED]');
+	});
+
 	it('redacts Authorization on .config.headers', () => {
 		const err = Object.assign(new Error('boom'), {
 			config: { headers: { Authorization: 'Bearer secret123' } },

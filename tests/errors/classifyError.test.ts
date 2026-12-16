@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
+import { Mwn } from 'mwn';
+import { closeHosts, recordingHost } from '../helpers/recordingHost.ts';
+import { rejectionOf } from '../helpers/rejectionOf.ts';
 import type { ErrorCategory } from '../../src/errors/classifyError.ts';
 import { ClassifiedError, classifyError } from '../../src/errors/classifyError.ts';
 import { errorResult } from '../../src/results/response.ts';
@@ -6,6 +9,8 @@ import { createMockMwnError } from '../helpers/mock-mwn-error.ts';
 import { assertStructuredError } from '../helpers/structuredResult.ts';
 import { CredentialResolutionError } from '../../src/errors/credentialResolutionError.ts';
 import { WikiTimeoutError } from '../../src/errors/wikiTimeoutError.ts';
+
+afterEach(closeHosts);
 
 describe('classifyError', () => {
 	it('classifies an expired call budget as an upstream failure with a stable code', () => {
@@ -132,6 +137,16 @@ describe('classifyError', () => {
 		expect(classifyError(new ClassifiedError('not_found', 'Subject not found'))).toEqual({
 			category: 'not_found',
 		});
+	});
+
+	it('classifies an HTTP 401 as authentication', async () => {
+		const wiki = await recordingHost('X-Unused', 'Bearer');
+
+		const refused = await rejectionOf(
+			new Mwn({ apiUrl: `${wiki.origin}/w/api.php` }).request({ action: 'query' }),
+		);
+
+		expect(classifyError(refused).category).toBe('authentication');
 	});
 
 	describe('CredentialResolutionError', () => {

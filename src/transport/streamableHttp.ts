@@ -30,7 +30,7 @@ import { PAYLOAD_TOO_LARGE_ERROR_CODE } from './errorCodes.ts';
 import { sendJsonRpcError } from './jsonRpcError.ts';
 import { stripTrailingSlashes } from '../runtime/trailingSlashes.ts';
 import { mountReadyEndpoint } from './ready.ts';
-import { loadConfigFromFile } from '../config/loadConfig.ts';
+import { usesOAuthSignIn, loadConfigFromFile } from '../config/loadConfig.ts';
 import type { WikiRegistry } from '../wikis/wikiRegistry.ts';
 import { fetchMetadata, type UpstreamAsMetadata } from '../auth/metadata.ts';
 import { buildProtectedResource } from '../auth/protectedResource.ts';
@@ -45,7 +45,7 @@ import { createServer, type ChangePublisher, type CreateServerOptions } from '..
 import { emitStartupBanner } from '../runtime/banner.ts';
 import { createSharedContext } from '../runtime/createContext.ts';
 import { registerShutdownHandlers, resolveShutdownGrace } from '../runtime/shutdown.ts';
-import { readAuthPolicy, usesOAuthSignIn, type AuthPolicy } from '../runtime/authShape.ts';
+import { readAuthPolicy, type AuthPolicy } from '../runtime/authShape.ts';
 
 export function resolveMcpHostValidation(
 	host: string,
