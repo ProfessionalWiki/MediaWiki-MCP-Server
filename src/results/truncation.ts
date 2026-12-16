@@ -57,42 +57,30 @@ const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS, 'utf8');
 
 /**
  * Keeps whole lines while they fit the response byte budget, so a caller never
- * receives a half-written line of a line-oriented result. A first line that alone
- * exceeds the budget is cut inside and marked, since an empty block tells the
- * caller less than a visibly truncated line does.
+ * receives a half-written line of a line-oriented result. A line it cuts is
+ * marked, since an empty block tells the caller less than a visibly truncated
+ * line does.
  */
 export function capLinesByBytes(lines: string[]): CappedLines {
-	const maxBytes = contentMaxBytes();
-	const totalBytes = Buffer.byteLength(lines.join('\n'), 'utf8');
-	if (totalBytes <= maxBytes) {
-		return { lines, returnedBytes: totalBytes, totalBytes, truncated: false };
-	}
-
-	const kept = fittingPrefix(
+	const fit = fitToByteBudget(
 		lines.map((line) => Buffer.byteLength(line, 'utf8')),
-		maxBytes,
+		1,
 	);
-	if (kept.count === 0) {
-		const { text } = truncateByBytes(lines[0], Math.max(0, maxBytes - ELLIPSIS_BYTES));
-		const only = `${text}${ELLIPSIS}`;
-		return {
-			lines: [only],
-			returnedBytes: Buffer.byteLength(only, 'utf8'),
-			totalBytes,
-			truncated: true,
-		};
+	const kept = lines.slice(0, fit.count);
+	if (fit.cutTo !== undefined) {
+		const { text } = truncateByBytes(lines[fit.count], fit.cutTo - ELLIPSIS_BYTES);
+		kept.push(`${text}${ELLIPSIS}`);
 	}
 	return {
-		lines: lines.slice(0, kept.count),
-		returnedBytes: kept.bytes,
-		totalBytes,
-		truncated: true,
+		lines: kept,
+		returnedBytes: Buffer.byteLength(kept.join('\n'), 'utf8'),
+		totalBytes: Buffer.byteLength(lines.join('\n'), 'utf8'),
+		truncated: fit.count < lines.length,
 	};
 }
 
 export interface CappedRows<T> {
 	rows: T[];
-	returnedBytes: number;
 	totalBytes: number;
 	truncated: boolean;
 }
@@ -104,30 +92,43 @@ export interface CappedRows<T> {
  */
 export function capRowsByBytes<T>(rows: T[]): CappedRows<T> {
 	const sizes = rows.map((row) => Buffer.byteLength(JSON.stringify(row), 'utf8'));
-	const all = fittingPrefix(sizes, Number.POSITIVE_INFINITY);
-	const kept = fittingPrefix(sizes, contentMaxBytes());
+	const fit = fitToByteBudget(sizes, 1);
 	return {
-		rows: rows.slice(0, kept.count),
-		returnedBytes: kept.bytes,
-		totalBytes: all.bytes,
-		truncated: kept.count < rows.length,
+		rows: rows.slice(0, fit.count),
+		totalBytes: sizes.reduce((sum, size) => sum + size, 0) + Math.max(0, sizes.length - 1),
+		truncated: fit.count < rows.length,
 	};
 }
 
-// The leading items that fit maxBytes when joined by one-byte separators, as a
-// count and the bytes they take.
-function fittingPrefix(sizes: number[], maxBytes: number): { count: number; bytes: number } {
+export interface ByteBudgetFit {
+	/** How many leading items fit whole. */
+	count: number;
+	/**
+	 * The bytes the next item may be cut to. Set when it does not fit and nothing
+	 * kept before it, separators included, takes a byte, so that a response
+	 * carries some of what was asked for.
+	 */
+	cutTo?: number;
+}
+
+/**
+ * Keeps whole items, in order, while they fit the response byte budget. A caller
+ * that can cut an item cuts the one `cutTo` is set for; one that cannot leaves
+ * it out.
+ */
+export function fitToByteBudget(sizes: number[], separatorBytes: number): ByteBudgetFit {
+	const maxBytes = contentMaxBytes();
 	let count = 0;
 	let bytes = 0;
 	for (const size of sizes) {
-		const next = bytes + (count === 0 ? 0 : 1) + size;
-		if (next > maxBytes) {
-			break;
+		const separator = count === 0 ? 0 : separatorBytes;
+		if (bytes + separator + size > maxBytes) {
+			return bytes === 0 ? { count, cutTo: maxBytes - separator } : { count };
 		}
 		count++;
-		bytes = next;
+		bytes += separator + size;
 	}
-	return { count, bytes };
+	return { count };
 }
 
 export function truncateByBytes(

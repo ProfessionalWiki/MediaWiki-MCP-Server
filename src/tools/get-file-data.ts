@@ -6,8 +6,8 @@ import type { ToolContext } from '../runtime/context.ts';
 import { fileTitle } from '../wikis/fileTitle.ts';
 import { downloadFile, downloadFilePrefix } from '../wikis/downloadFile.ts';
 import {
-	capRowsByBytes,
 	contentMaxBytes,
+	fitToByteBudget,
 	truncateByBytes,
 	truncateUtf8,
 	type TruncationInfo,
@@ -71,7 +71,7 @@ const inputSchema = {
 export const getFileData: Tool<typeof inputSchema> = {
 	name: 'get-file-data',
 	description:
-		'Fetches a wiki file server-side and returns its content inline, for clients that cannot reach the wiki host (sandboxed or network-restricted). By default returns a scaled rendition sized by width, as an image the model can view: files MediaWiki can rasterize (images, SVG, PDF, DjVu) come back as an image. With format original, returns the contents of a text-based original file, such as SVG, JSON or XML, truncated at 75000 bytes by default. With format text-layer, returns the text layer the wiki stored for a PDF or DjVu file as a list of pages, a page without text having no text field. Pages come back whole within 75000 bytes by default, with a marker giving the pages value that fetches the rest; only a first page larger than that is cut. A file the wiki stored no text for, such as a scan without a text layer, errors. Other types (audio, video, arbitrary binaries) error; for those, and for metadata or a download URL, use get-file.',
+		'Fetches a wiki file server-side and returns its content inline, for clients that cannot reach the wiki host (sandboxed or network-restricted). By default returns a scaled rendition sized by width, as an image the model can view: files MediaWiki can rasterize (images, SVG, PDF, DjVu) come back as an image. With format original, returns the contents of a text-based original file, such as SVG, JSON or XML, truncated at 75000 bytes by default. With format text-layer, returns the text layer the wiki stored for a PDF or DjVu file as a list of pages, a page without text having no text field. Pages come back whole within 75000 bytes by default, with a marker giving the pages value that fetches the rest; only a first page larger than that is cut, with a marker on its entry reporting how much of it was returned. A file the wiki stored no text for, such as a scan without a text layer, errors. Other types (audio, video, arbitrary binaries) error; for those, and for metadata or a download URL, use get-file.',
 	inputSchema,
 	annotations: {
 		title: 'Get file data',
@@ -245,6 +245,7 @@ async function originalFileResult(
 interface TextLayerPage {
 	page: number;
 	text?: string;
+	truncation?: TruncationInfo;
 }
 
 function textLayerResult(
@@ -320,44 +321,50 @@ function selectedPages(selection: string, pageCount: number): number[] | undefin
 	return [...selected].sort((a, b) => a - b);
 }
 
-// A first page larger than the whole budget is cut to fit rather than left out,
-// since asking for it again would return nothing.
 function fitTextLayerToBudget(entries: TextLayerPage[]): {
 	textLayer: TextLayerPage[];
 	truncation?: TruncationInfo;
 } {
-	const capped = capRowsByBytes(entries);
-	if (!capped.truncated) {
-		return { textLayer: entries };
+	const fit = fitToByteBudget(
+		entries.map((entry) => Buffer.byteLength(entry.text ?? '', 'utf8') + entryBytes(entry)),
+		0,
+	);
+	const textLayer = entries.slice(0, fit.count);
+	if (fit.cutTo !== undefined) {
+		textLayer.push(cutPage(entries[fit.count], fit.cutTo));
 	}
-	if (capped.rows.length > 0) {
-		return {
-			textLayer: capped.rows,
-			truncation: {
-				reason: 'more-available',
-				returnedCount: capped.rows.length,
-				itemNoun: 'pages',
-				toolName: 'get-file-data',
-				continueWith: { param: 'pages', value: pageRanges(entries.slice(capped.rows.length)) },
-			},
-		};
+	const rest = entries.slice(textLayer.length);
+	if (rest.length === 0) {
+		return { textLayer };
 	}
-	const [first, ...rest] = entries;
-	const text = first.text ?? '';
-	const entryBytes =
-		Buffer.byteLength(JSON.stringify(first), 'utf8') - Buffer.byteLength(text, 'utf8');
-	const cut = truncateByBytes(text, contentMaxBytes() - entryBytes);
 	return {
-		textLayer: [{ page: first.page, text: cut.text }],
+		textLayer,
+		truncation: {
+			reason: 'more-available',
+			returnedCount: textLayer.length,
+			itemNoun: 'pages',
+			toolName: 'get-file-data',
+			continueWith: { param: 'pages', value: pageRanges(rest) },
+		},
+	};
+}
+
+function cutPage(entry: TextLayerPage, maxBytes: number): TextLayerPage {
+	const cut = truncateByBytes(entry.text ?? '', maxBytes - entryBytes(entry));
+	return {
+		page: entry.page,
+		text: cut.text,
 		truncation: contentTruncation(
 			cut.returnedBytes,
 			cut.totalBytes,
-			`text of page ${first.page}`,
-			rest.length > 0
-				? `To read the pages after it, set pages='${pageRanges(rest)}'.`
-				: 'No narrower read of a page is available.',
+			`text of page ${entry.page}`,
+			'No narrower read of a page is available.',
 		),
 	};
+}
+
+function entryBytes(entry: TextLayerPage): number {
+	return Buffer.byteLength(JSON.stringify({ page: entry.page }), 'utf8');
 }
 
 function pageRanges(entries: TextLayerPage[]): string {

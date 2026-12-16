@@ -776,7 +776,7 @@ describe("get-file-data with format 'text-layer'", () => {
 	});
 
 	it('returns whole pages within the budget and names the pages asked for past it', async () => {
-		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '60');
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '30');
 		const mock = pdfWithPages(['aaaa', 'bbbb', 'cccc', 'dddd', 'eeee', 'ffff']);
 
 		const result = await getTextLayer(mock, '1-4,6');
@@ -795,7 +795,7 @@ describe("get-file-data with format 'text-layer'", () => {
 	});
 
 	it('measures the budget in bytes, not characters', async () => {
-		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '50');
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '28');
 
 		const result = await getTextLayer(pdfWithPages(['ééééé', 'b']));
 
@@ -823,18 +823,56 @@ describe("get-file-data with format 'text-layer'", () => {
 		});
 	});
 
-	it('cuts a first page larger than the whole budget to fit it and names the pages after it', async () => {
+	it('cuts a first page larger than the whole budget to fit it and marks it on its entry', async () => {
 		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '50');
 		const mock = pdfWithPages(['a'.repeat(60), 'bb', 'cc']);
 
 		const result = await getTextLayer(mock);
 
-		const data = assertStructuredData(result);
-		const [page] = data.textLayer;
-		expect(page.text).toMatch(/^a+$/);
-		expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(50);
-		expect(data.truncation).toMatchObject({ returnedBytes: page.text.length, totalBytes: 60 });
-		expect(data.truncation.remedyHint).toContain("pages='2-3'");
+		expect(assertStructuredData(result).textLayer).toEqual([
+			{
+				page: 1,
+				text: 'a'.repeat(40),
+				truncation: expect.objectContaining({
+					reason: 'content-truncated',
+					returnedBytes: 40,
+					totalBytes: 60,
+				}),
+			},
+		]);
+	});
+
+	it('returns a page whose text fits whole, however much the JSON escapes it', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '100');
+		const lines = 'abcde\n'.repeat(12);
+
+		const result = await getTextLayer(pdfWithPages([lines]));
+
+		expect(assertStructuredData(result).textLayer).toEqual([{ page: 1, text: lines }]);
+	});
+
+	it('keeps text of a cut page whose newlines the JSON escapes', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '50');
+		const lines = 'a\n'.repeat(40);
+
+		const result = await getTextLayer(pdfWithPages([lines, 'bb']));
+
+		const [page] = assertStructuredData(result).textLayer;
+		expect(page.text.length).toBeGreaterThan(0);
+		expect(lines.startsWith(page.text)).toBe(true);
+	});
+
+	it('names the pages after a cut page as a continuation', async () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '50');
+		const mock = pdfWithPages(['a'.repeat(60), 'bb', 'cc']);
+
+		const result = await getTextLayer(mock);
+
+		expect(assertStructuredData(result).truncation).toMatchObject({
+			reason: 'more-available',
+			returnedCount: 1,
+			continueWith: { param: 'pages', value: '2-3' },
+		});
 	});
 
 	it('names no further pages when the only page asked for is cut', async () => {
@@ -843,6 +881,6 @@ describe("get-file-data with format 'text-layer'", () => {
 
 		const result = await getTextLayer(mock, '1');
 
-		expect(assertStructuredData(result).truncation.remedyHint).not.toContain('pages=');
+		expect(assertStructuredData(result)).not.toHaveProperty('truncation');
 	});
 });

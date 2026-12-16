@@ -1,7 +1,8 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
 	capLinesByBytes,
 	capRowsByBytes,
+	fitToByteBudget,
 	truncateByBytes,
 	DEFAULT_CONTENT_MAX_BYTES,
 } from '../../src/results/truncation.ts';
@@ -9,6 +10,48 @@ import {
 function bytes(lines: string[]): number {
 	return Buffer.byteLength(lines.join('\n'), 'utf8');
 }
+
+describe('fitToByteBudget', () => {
+	beforeEach(() => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '10');
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it('keeps every item when they fit together', () => {
+		expect(fitToByteBudget([3, 3, 4], 0)).toEqual({ count: 3 });
+	});
+
+	it('stops before the first item that does not fit', () => {
+		expect(fitToByteBudget([4, 4, 4], 0)).toEqual({ count: 2 });
+	});
+
+	it('counts the bytes between items', () => {
+		expect(fitToByteBudget([3, 3, 3], 1)).toEqual({ count: 2 });
+	});
+
+	it('offers a first item larger than the whole budget for cutting', () => {
+		expect(fitToByteBudget([50, 3], 1)).toEqual({ count: 0, cutTo: 10 });
+	});
+
+	it('offers the first item that costs bytes for cutting, after items that cost none', () => {
+		expect(fitToByteBudget([0, 0, 50, 3], 0)).toEqual({ count: 2, cutTo: 10 });
+	});
+
+	it('leaves room for the separator before the item it offers for cutting', () => {
+		expect(fitToByteBudget([0, 50], 1)).toEqual({ count: 1, cutTo: 9 });
+	});
+
+	it('leaves out an item after empty items whose separators take bytes', () => {
+		expect(fitToByteBudget([0, 0, 50], 1)).toEqual({ count: 2 });
+	});
+
+	it('leaves out a later item larger than the budget once an earlier one cost bytes', () => {
+		expect(fitToByteBudget([3, 0, 50], 0)).toEqual({ count: 2 });
+	});
+});
 
 describe('capLinesByBytes', () => {
 	afterEach(() => {
@@ -68,6 +111,15 @@ describe('capLinesByBytes', () => {
 		expect(capLinesByBytes(lines).lines).toEqual(['a-ver…']);
 	});
 
+	it('shortens a line larger than the budget after an empty first line', () => {
+		vi.stubEnv('MCP_CONTENT_MAX_BYTES', '8');
+
+		const capped = capLinesByBytes(['', 'a-very-long-single-line']);
+
+		expect(capped.lines).toEqual(['', 'a-ve…']);
+		expect(capped.returnedBytes).toBe(8);
+	});
+
 	// The row listings this feeds carry multi-byte labels as a matter of course,
 	// so the one branch that cuts inside a line has to cut on a character.
 	it('cuts an oversized first line on a character boundary', () => {
@@ -92,7 +144,6 @@ describe('capRowsByBytes', () => {
 	it('returns every row and its byte count when the rows fit', () => {
 		expect(capRowsByBytes(rows)).toEqual({
 			rows,
-			returnedBytes: 29,
 			totalBytes: 29,
 			truncated: false,
 		});
@@ -103,7 +154,6 @@ describe('capRowsByBytes', () => {
 
 		expect(capRowsByBytes(rows)).toEqual({
 			rows: [{ a: 'x' }, { a: 'y' }],
-			returnedBytes: 19,
 			totalBytes: 29,
 			truncated: true,
 		});
@@ -114,7 +164,6 @@ describe('capRowsByBytes', () => {
 
 		expect(capRowsByBytes(rows)).toEqual({
 			rows: [],
-			returnedBytes: 0,
 			totalBytes: 29,
 			truncated: true,
 		});

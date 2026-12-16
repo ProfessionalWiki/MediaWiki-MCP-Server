@@ -107,6 +107,16 @@ describe('detectTruncation', () => {
 		expect(detectTruncation(okResult({ source: 'fine' }))).toBe(false);
 	});
 
+	it('ignores a row column named truncation', () => {
+		expect(detectTruncation(okResult({ rows: [{ truncation: 'yes' }] }))).toBe(false);
+	});
+
+	it('detects a marker on an entry of a returned list', () => {
+		expect(
+			detectTruncation(okResult({ pages: [{ title: 'A', truncation: { reason: 'x' } }] })),
+		).toBe(true);
+	});
+
 	it('returns false when there is no structuredContent', () => {
 		expect(detectTruncation({ content: [] })).toBe(false);
 	});
