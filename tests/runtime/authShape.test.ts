@@ -1,70 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import {
-	classifyAuthShape,
-	hasStaticCredentials,
-	readAuthPolicy,
-} from '../../src/runtime/authShape.ts';
+import { classifyAuthShape, readAuthPolicy } from '../../src/runtime/authShape.ts';
 import type { WikiConfig } from '../../src/config/loadConfig.ts';
 import { InMemoryProxyStore } from '../../src/auth/authorizationServer/proxyStore.ts';
 import { fakeAuthPolicy } from '../helpers/fakeAuthPolicy.ts';
 import { fakeHostedProxy } from '../helpers/fakeHostedProxy.ts';
 import { fakeProxyConfig } from '../helpers/fakeProxyConfig.ts';
-
-function wiki(overrides: Partial<WikiConfig> = {}): WikiConfig {
-	return {
-		sitename: 'Example',
-		server: 'https://example.org',
-		articlepath: '/wiki',
-		scriptpath: '/w',
-		...overrides,
-	};
-}
-
-describe('hasStaticCredentials', () => {
-	it('is false for a wiki with no credential fields', () => {
-		expect(hasStaticCredentials(wiki())).toBe(false);
-	});
-
-	it.each([null, ''])('is false when token is %p', (value) => {
-		expect(hasStaticCredentials(wiki({ token: value }))).toBe(false);
-	});
-
-	it('is true when token is a non-empty string', () => {
-		expect(hasStaticCredentials(wiki({ token: 'abc' }))).toBe(true);
-	});
-
-	it('is true when both username and password are non-empty strings', () => {
-		expect(hasStaticCredentials(wiki({ username: 'u', password: 'p' }))).toBe(true);
-	});
-
-	it('is false when only username is set', () => {
-		expect(hasStaticCredentials(wiki({ username: 'u' }))).toBe(false);
-	});
-
-	it('is false when only password is set', () => {
-		expect(hasStaticCredentials(wiki({ password: 'p' }))).toBe(false);
-	});
-
-	it('is false when username or password is empty string', () => {
-		expect(hasStaticCredentials(wiki({ username: '', password: 'p' }))).toBe(false);
-		expect(hasStaticCredentials(wiki({ username: 'u', password: '' }))).toBe(false);
-	});
-
-	it('is true when token and bot-password fields are all set', () => {
-		expect(hasStaticCredentials(wiki({ token: 't', username: 'u', password: 'p' }))).toBe(true);
-	});
-
-	it('is true when token is an ExecSecret object', () => {
-		const execToken = { exec: { command: 'op', args: ['read', 'x'] } };
-		expect(hasStaticCredentials(wiki({ token: execToken }))).toBe(true);
-	});
-
-	it('is true when username and password are both ExecSecret objects', () => {
-		const execUser = { exec: { command: 'op', args: ['read', 'user'] } };
-		const execPass = { exec: { command: 'op', args: ['read', 'pass'] } };
-		expect(hasStaticCredentials(wiki({ username: execUser, password: execPass }))).toBe(true);
-	});
-});
 
 describe('classifyAuthShape', () => {
 	const PROXY = fakeHostedProxy(fakeProxyConfig(), new InMemoryProxyStore());

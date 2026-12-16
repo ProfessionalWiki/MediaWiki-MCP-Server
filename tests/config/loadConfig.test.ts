@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import {
 	defaultConfig,
+	hasStaticCredentials,
 	loadConfigFromFile,
 	parseConfig,
 	usesOAuthSignIn,
@@ -114,6 +115,45 @@ describe('usesOAuthSignIn', () => {
 	it('is false for a blank client id', () => {
 		expect(usesOAuthSignIn({ ...baseWiki, oauth2ClientId: '' })).toBe(false);
 		expect(usesOAuthSignIn({ ...baseWiki, oauth2ClientId: '  ' })).toBe(false);
+	});
+});
+
+describe('hasStaticCredentials', () => {
+	const execSecret = { exec: { command: 'op', args: ['read', 'x'] } };
+
+	it.each([undefined, null, ''])('is false when token is %p', (value) => {
+		expect(hasStaticCredentials({ ...baseWiki, token: value })).toBe(false);
+	});
+
+	it('is true when token is a non-empty string', () => {
+		expect(hasStaticCredentials({ ...baseWiki, token: 'abc' })).toBe(true);
+	});
+
+	it('is true when both username and password are non-empty strings', () => {
+		expect(hasStaticCredentials({ ...baseWiki, username: 'u', password: 'p' })).toBe(true);
+	});
+
+	it.each([
+		{ username: 'u' },
+		{ password: 'p' },
+		{ username: '', password: 'p' },
+		{ username: 'u', password: '' },
+	])('is false when the bot password is incomplete: %o', (pair) => {
+		expect(hasStaticCredentials({ ...baseWiki, ...pair })).toBe(false);
+	});
+
+	it('is true when token is set beside an incomplete bot password', () => {
+		expect(hasStaticCredentials({ ...baseWiki, token: 't', username: 'u' })).toBe(true);
+	});
+
+	it('is true when token is an ExecSecret object', () => {
+		expect(hasStaticCredentials({ ...baseWiki, token: execSecret })).toBe(true);
+	});
+
+	it('is true when username and password are both ExecSecret objects', () => {
+		expect(hasStaticCredentials({ ...baseWiki, username: execSecret, password: execSecret })).toBe(
+			true,
+		);
 	});
 });
 

@@ -1,5 +1,4 @@
-import type { WikiConfig } from '../config/loadConfig.ts';
-import { hasStaticCredentials } from '../runtime/authShape.ts';
+import { hasStaticCredentials, type WikiConfig } from '../config/loadConfig.ts';
 
 export type BearerGuardResult =
 	| { readonly kind: 'ok' }

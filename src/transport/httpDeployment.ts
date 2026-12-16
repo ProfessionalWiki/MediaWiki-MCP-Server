@@ -1,5 +1,5 @@
-import { usesOAuthSignIn, type WikiConfig } from '../config/loadConfig.ts';
-import { hasStaticCredentials, type AuthPolicy } from '../runtime/authShape.ts';
+import { hasStaticCredentials, usesOAuthSignIn, type WikiConfig } from '../config/loadConfig.ts';
+import type { AuthPolicy } from '../runtime/authShape.ts';
 import { evaluateBearerGuard } from './bearerGuard.ts';
 
 export interface HttpDeploymentCheck {

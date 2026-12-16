@@ -177,13 +177,15 @@ export interface ExecSecret {
 	};
 }
 
-/**
- * Whether a credential field is configured — i.e. carries a usable secret
- * source. True for a non-empty string and for an {exec:…} object; false for
- * an empty string, null, or undefined. Used to classify a wiki as having
- * static credentials without resolving (running) an exec-backed secret.
- */
-export function isCredentialConfigured(value: string | ExecSecret | null | undefined): boolean {
+export function hasStaticCredentials(wiki: WikiConfig): boolean {
+	if (isCredentialConfigured(wiki.token)) {
+		return true;
+	}
+	return isCredentialConfigured(wiki.username) && isCredentialConfigured(wiki.password);
+}
+
+/** An {exec:…} secret counts as configured without its command being run. */
+function isCredentialConfigured(value: string | ExecSecret | null | undefined): boolean {
 	if (typeof value === 'string') {
 		return value.length > 0;
 	}

@@ -4,8 +4,7 @@ import { packRefusal } from '../tools/extensions/index.ts';
 import { standardTools } from '../tools/standardTools.ts';
 import { isWikiScoped } from './wikiArg.ts';
 import { getRuntimeToken } from './requestContext.ts';
-import { usesOAuthSignIn } from '../config/loadConfig.ts';
-import { hasStaticCredentials } from './authShape.ts';
+import { hasStaticCredentials, usesOAuthSignIn } from '../config/loadConfig.ts';
 
 // The wiki-mutating tools. Shared by reconcile's read-only rule and the
 // per-call capability guard.
