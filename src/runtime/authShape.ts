@@ -1,19 +1,9 @@
-import type { WikiConfig } from '../config/loadConfig.ts';
-import { isCredentialConfigured } from '../config/loadConfig.ts';
+import { hasStaticCredentials, type WikiConfig } from '../config/loadConfig.ts';
 import type { HostedProxy } from '../auth/authorizationServer/hostedProxy.ts';
 import type { StdioSignIn } from '../auth/stdioSignIn.ts';
 
-// How the server authenticates, to its wikis and its callers. Consumed by runtime/
-// (banner, wiki capability) and transport/ (the startup bearer guard,
-// streamableHttp) alike, so it lives here rather than in transport to keep those
-// callers pointing down.
-
-export function hasStaticCredentials(wiki: WikiConfig): boolean {
-	if (isCredentialConfigured(wiki.token)) {
-		return true;
-	}
-	return isCredentialConfigured(wiki.username) && isCredentialConfigured(wiki.password);
-}
+// How the server authenticates, to its wikis and its callers. Both runtime/ and
+// transport/ use it, so it lives here to keep their imports pointing down.
 
 export type AuthShape = 'anonymous' | 'static-credential' | 'bearer-passthrough' | 'oauth-proxy';
 export type Transport = 'stdio' | 'http';
