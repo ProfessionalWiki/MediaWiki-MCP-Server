@@ -1,11 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { WikiProbeImpl } from '../../src/wikis/wikiProbe.ts';
+import { Mwn } from 'mwn';
+import { WikiProbeImpl, type WikiInspection } from '../../src/wikis/wikiProbe.ts';
 import type { WikiRegistry } from '../../src/wikis/wikiRegistry.ts';
 import type { WikiConfig } from '../../src/config/loadConfig.ts';
-import type { MwnProvider } from '../../src/wikis/mwnProvider.ts';
+import {
+	MwnProviderImpl,
+	type CredentialResolver,
+	type MwnProvider,
+} from '../../src/wikis/mwnProvider.ts';
 import { fakeClock } from '../helpers/fakeClock.ts';
 import { createMockMwn } from '../helpers/mock-mwn.ts';
-import { withRequestFields } from '../../src/runtime/requestContext.ts';
+import {
+	getRuntimeToken,
+	withRequestContext,
+	withRequestFields,
+	type RuntimeToken,
+} from '../../src/runtime/requestContext.ts';
+import { createAppState } from '../../src/wikis/state.ts';
+import { signedInAs, wikisSignedInAs } from '../helpers/signedInWiki.ts';
 import { siteinfoAnswer } from '../helpers/siteinfoAnswer.ts';
 import { wikiAnswering } from '../helpers/wikiAnswering.ts';
 import { HttpStatusError } from '../../src/outbound/httpFetch.ts';
@@ -27,20 +39,62 @@ function makeRegistry(wikis: Record<string, WikiConfig>): WikiRegistry {
 	};
 }
 
+type WikiSessions = Pick<MwnProvider, 'get'> & CredentialResolver;
+
 // A public wiki answers the anonymous probe, so the probe never needs the
 // wiki's own session, whose credentials may be resolved by running a command.
-const noSessions: MwnProvider = {
+const noSessions: WikiSessions = {
 	get: async () => {
 		throw new Error('The probe asked for a session');
 	},
-	invalidate: () => {},
+	resolveCredentials: async () => {
+		throw new Error('The probe resolved credentials');
+	},
 };
 
-// The wiki's own session, answering siteinfo with `response`.
-function sessionAnswering(response: unknown): MwnProvider {
-	const mwn = createMockMwn({ request: vi.fn().mockResolvedValue(response) });
-	return { get: async () => mwn as never, invalidate: () => {} };
+// The wiki's own sessions, each opened by `open`, with credentials at hand.
+function sessionsOpening(open: () => Promise<Mwn>): WikiSessions {
+	return { get: open, resolveCredentials: async () => {} };
 }
+
+// The wiki's own session, answering siteinfo with `response`.
+function sessionAnswering(response: unknown): WikiSessions {
+	const mwn = createMockMwn({ request: vi.fn().mockResolvedValue(response) });
+	return sessionsOpening(async () => mwn as never);
+}
+
+// A wiki that accepts the siteinfo request and never answers it.
+function stalledWiki(): Mwn {
+	const mwn = new Mwn({ apiUrl: 'https://test.wiki/w/api.php' });
+	vi.spyOn(mwn, 'rawRequest').mockImplementation(
+		((request: { signal?: AbortSignal }) =>
+			new Promise((_resolve, reject) => {
+				request.signal?.addEventListener('abort', () => reject(request.signal?.reason));
+			})) as never,
+	);
+	return mwn;
+}
+
+// Fake timers leave AbortSignal.timeout on the real clock, so it is armed on the fake one.
+function useFakeTimersWithDeadlines(): void {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
+		return controller.signal;
+	});
+}
+
+// Whether the probe found the wiki reachable, once it has settled.
+function reachabilityOf(inspection: Promise<WikiInspection>): () => boolean | undefined {
+	let reachable: boolean | undefined;
+	void inspection.then((settled) => {
+		reachable = settled.reachable;
+	});
+	return () => reachable;
+}
+
+const FORWARDED_TOKEN: RuntimeToken = { value: 'FORWARDED', wikiKey: null };
 
 const CARGO_SITEINFO = { query: { extensions: [{ name: 'Cargo' }] } };
 const READ_REFUSED = {
@@ -61,6 +115,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 describe('WikiProbeImpl', () => {
@@ -304,7 +359,7 @@ describe('WikiProbeImpl', () => {
 			const session = wikiAnswering(CARGO_SITEINFO);
 			const probe = new WikiProbeImpl(
 				makeRegistry({ a: baseWiki }),
-				{ get: async () => session.mwn, invalidate: () => {} },
+				sessionsOpening(async () => session.mwn),
 				request,
 			);
 			const caller = new AbortController();
@@ -318,15 +373,130 @@ describe('WikiProbeImpl', () => {
 
 		it('reports the wiki unreachable when its own session is refused too', async () => {
 			request.mockResolvedValueOnce(READ_REFUSED);
-			const refusingSession: MwnProvider = {
-				get: async () => {
-					throw new Error('Failed to log in');
-				},
-				invalidate: () => {},
-			};
+			const refusingSession = sessionsOpening(async () => {
+				throw new Error('Failed to log in');
+			});
 			const probe = new WikiProbeImpl(makeRegistry({ a: baseWiki }), refusingSession, request);
 
 			expect(await probe.inspect('a')).toMatchObject({ reachable: false });
+		});
+
+		describe('on a budget of five seconds', () => {
+			beforeEach(() => {
+				useFakeTimersWithDeadlines();
+			});
+
+			function privateWikiProbe(sessions: WikiSessions): WikiProbeImpl {
+				return new WikiProbeImpl(
+					makeRegistry({ a: { ...baseWiki, private: true } }),
+					sessions,
+					request,
+				);
+			}
+
+			// Its sessions are opened as the server opens them, each signing in and
+			// answering siteinfo at once unless the request's deadline has passed. A
+			// command resolves the wiki's token, answering ten seconds after it starts.
+			function probeOfWikiWithSlowCredentialCommand(): WikiProbeImpl {
+				const wikis = makeRegistry({
+					a: {
+						...baseWiki,
+						private: true,
+						token: { exec: { command: 'op', args: ['read', 'x'] } },
+					},
+				});
+				const signedIn = signedInAs([]) as { query: object };
+				const answer = { ...signedIn, query: { ...signedIn.query, extensions: [] } };
+				const sessions = new MwnProviderImpl(
+					wikis,
+					getRuntimeToken,
+					(options) => {
+						const mwn = new Mwn(options);
+						vi.spyOn(mwn, 'rawRequest').mockImplementation((async (sent: {
+							signal?: AbortSignal;
+						}) => {
+							sent.signal?.throwIfAborted();
+							return { data: answer };
+						}) as never);
+						return mwn;
+					},
+					() => new Promise((resolve) => setTimeout(() => resolve('resolved-secret'), 10_000)),
+				);
+				return new WikiProbeImpl(wikis, sessions, request);
+			}
+
+			it('stops waiting for a session the wiki cannot open within five seconds', async () => {
+				const probe = privateWikiProbe(sessionsOpening(() => new Promise(() => {})));
+				const reachable = reachabilityOf(probe.inspect('a'));
+
+				await vi.advanceTimersByTimeAsync(5_000);
+
+				expect(reachable()).toBe(false);
+			});
+
+			it('gives up five seconds after opening the session started, reading siteinfo included', async () => {
+				const probe = privateWikiProbe(
+					sessionsOpening(
+						() => new Promise((resolve) => setTimeout(() => resolve(stalledWiki()), 3_000)),
+					),
+				);
+				const reachable = reachabilityOf(probe.inspect('a'));
+
+				await vi.advanceTimersByTimeAsync(5_000);
+
+				expect(reachable()).toBe(false);
+			});
+
+			it('waits longer than five seconds for a command that resolves its credentials', async () => {
+				const probe = probeOfWikiWithSlowCredentialCommand();
+				const reachable = reachabilityOf(probe.inspect('a'));
+
+				await vi.advanceTimersByTimeAsync(10_000);
+
+				expect(reachable()).toBe(true);
+			});
+
+			it('waits for a command that resolves its credentials when the caller forwarded a token', async () => {
+				const probe = probeOfWikiWithSlowCredentialCommand();
+				const reachable = reachabilityOf(
+					withRequestContext({ runtimeToken: FORWARDED_TOKEN }, () => probe.inspect('a')),
+				);
+
+				await vi.advanceTimersByTimeAsync(10_000);
+
+				expect(reachable()).toBe(true);
+			});
+		});
+	});
+
+	describe("the wiki's own session", () => {
+		// The Authorization headers a private wiki receives while the server, as it
+		// is built, probes it for a request carrying `runtimeToken`.
+		async function authorizationsProbingFor(
+			runtimeToken: RuntimeToken,
+		): Promise<(string | undefined)[]> {
+			const authorizations = wikisSignedInAs([]);
+			const { wikiProbe } = createAppState({
+				defaultWiki: 'a',
+				wikis: { a: { ...baseWiki, private: true } },
+				uploadDirs: [],
+			});
+
+			await withRequestContext({ runtimeToken }, () => wikiProbe.inspect('a'));
+			return authorizations;
+		}
+
+		it('is opened without a token the caller forwarded', async () => {
+			const authorizations = await authorizationsProbingFor(FORWARDED_TOKEN);
+
+			expect(authorizations).not.toHaveLength(0);
+			expect(authorizations).not.toContain('Bearer FORWARDED');
+		});
+
+		it('is opened with a token issued for the wiki', async () => {
+			const authorizations = await authorizationsProbingFor({ value: 'ISSUED', wikiKey: 'a' });
+
+			expect(authorizations).toContain('Bearer ISSUED');
 		});
 	});
 

@@ -1,14 +1,16 @@
 import type { makeApiRequest } from '../outbound/httpFetch.ts';
 import type { WikiRegistry } from './wikiRegistry.ts';
-import type { MwnProvider } from './mwnProvider.ts';
+import type { CredentialResolver, MwnProvider } from './mwnProvider.ts';
 import { sendsHeaders, type WikiConfig } from '../config/loadConfig.ts';
 import { normalizeServer } from './normalizeServer.ts';
 import { normalizeArticlePath } from './articlePath.ts';
 import { withCallBounds } from './abortableMwn.ts';
 import { errorMessage } from '../errors/errorMessage.ts';
+import { WikiTimeoutError } from '../errors/wikiTimeoutError.ts';
 import { logger } from '../runtime/logger.ts';
 import { monotonicNow } from '../runtime/clock.ts';
-import { callDeadline } from '../runtime/callDeadline.ts';
+import { callDeadline, type CallDeadline } from '../runtime/callDeadline.ts';
+import { withoutForwardedToken } from '../runtime/requestContext.ts';
 
 const TTL_SUCCESS_MS = 60 * 60 * 1000; // 1 hour
 const TTL_FAILURE_MS = 60 * 1000; // 60 seconds
@@ -109,7 +111,7 @@ export class WikiProbeImpl implements WikiProbe {
 
 	public constructor(
 		private readonly wikis: WikiRegistry,
-		private readonly sessions: MwnProvider,
+		private readonly sessions: Pick<MwnProvider, 'get'> & CredentialResolver,
 		private readonly request: typeof makeApiRequest,
 		private readonly now: () => number = monotonicNow,
 	) {}
@@ -207,14 +209,31 @@ export class WikiProbeImpl implements WikiProbe {
 				return data;
 			}
 		}
-		// Bounded on a budget of its own rather than the caller's, since the
-		// answer is shared with every caller that joins it.
-		const session = withCallBounds(
-			await this.sessions.get(wikiKey),
-			callDeadline(PROBE_TIMEOUT_MS, 'connecting'),
-		);
-		return session.request(SITEINFO_QUERY);
+		return this.readThroughSession(wikiKey);
 	}
+
+	// Shared with every caller that joins the probe, so read on a budget of its
+	// own, which starts once the credentials are resolved: a command resolving one
+	// may wait on a human. Other callers may await the same session, so the probe
+	// stops waiting for it rather than cancelling it.
+	private async readThroughSession(wikiKey: string): Promise<SiteInfoResponse> {
+		return withoutForwardedToken(async () => {
+			await this.sessions.resolveCredentials(wikiKey);
+
+			const deadline = callDeadline(PROBE_TIMEOUT_MS, 'connecting');
+			const session = await giveUpAt(deadline, this.sessions.get(wikiKey));
+			return withCallBounds(session, deadline).request(SITEINFO_QUERY);
+		});
+	}
+}
+
+function giveUpAt<T>(deadline: CallDeadline, work: Promise<T>): Promise<T> {
+	const expired = new Promise<never>((_resolve, reject) => {
+		deadline.signal.addEventListener('abort', () =>
+			reject(new WikiTimeoutError(deadline.timeoutMs, deadline.phase)),
+		);
+	});
+	return Promise.race([work, expired]);
 }
 
 export function extensionNames(list: readonly SiteinfoExtension[]): string[] {
