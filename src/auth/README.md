@@ -38,7 +38,7 @@ Which role is active depends on configuration. The proxy path turns on only when
 - `cimd.ts` — client-id metadata documents: resolve a URL `client_id` into a client record, host-gated.
 - `cimdFetch.ts` — fetch a client-id metadata document: https only, SSRF-guarded, no redirects, size- and time-capped.
 - `redirectPolicy.ts` — redirect-URI matching and the registration-time redirect-URI allowlist (the CIMD _host_ allowlist lives in `cimd.ts`).
-- `clientRefusalLog.ts` — log, rate-capped, each redirect URI or CIMD host an allowlist refused, so the operator can allow it.
+- `clientRefusalLog.ts` — log, rate-capped, each redirect URI or CIMD host an allowlist refused, so the operator can allow it, and each CIMD host the server could not reach.
 - `proxyStore.ts` — the in-memory store (clients, transactions, codes, upstream tokens).
 - `proxyStoreCrypto.ts` — encrypt and decrypt the persisted store.
 - `proxyStorePersistence.ts` — mirror the store to an encrypted file with write-through.

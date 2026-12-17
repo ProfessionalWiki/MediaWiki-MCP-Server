@@ -157,6 +157,25 @@ describe('CIMD host allowlist plumbing', () => {
 	});
 });
 
+describe('CIMD switch', () => {
+	it.each([
+		[undefined, true],
+		['', true],
+		['true', true],
+		['false', false],
+		[' false ', false],
+	])('reads MCP_OAUTH_CIMD=%s as %s', (value, enabled) => {
+		const pc = resolveProxyConfig('w', wiki, { ...env, MCP_OAUTH_CIMD: value });
+		expect(pc?.cimdEnabled).toBe(enabled);
+	});
+
+	it('refuses to start on any other value, naming the env var', () => {
+		expect(() => resolveProxyConfig('w', wiki, { ...env, MCP_OAUTH_CIMD: 'off' })).toThrow(
+			/MCP_OAUTH_CIMD\b/,
+		);
+	});
+});
+
 describe('token exchange plumbing', () => {
 	const exchangeEnv = {
 		...env,

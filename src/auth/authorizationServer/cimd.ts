@@ -194,13 +194,23 @@ export function cimdTtlMs(cacheControl: string | null): number {
 
 export type CimdResolveResult =
 	| { ok: true; client: ClientRecord }
-	// `untrustedHost` is set when the host allowlist refused the client_id.
-	| { ok: false; reason: string; untrustedHost?: string };
+	// `host` is set when the client_id's host is the reason: the allowlist refused it, or the
+	// fetcher threw CimdHostUnreachableError.
+	| { ok: false; reason: string; host?: { name: string; problem: 'untrusted' | 'unreachable' } };
 
 // Deep-copies the mutable fields of a ClientRecord so a caller mutating the
 // returned record in place cannot corrupt the resolver's cached copy.
 function cloneRecord(r: ClientRecord): ClientRecord {
 	return { ...r, redirectUris: [...r.redirectUris], scopes: [...r.scopes] };
+}
+
+// Thrown by the fetcher when the document's host gave no answer: its name did not resolve
+// to a public address, or the connection failed or timed out.
+export class CimdHostUnreachableError extends Error {
+	public constructor(message: string) {
+		super(message);
+		this.name = 'CimdHostUnreachableError';
+	}
 }
 
 // The result contract for the injected CIMD fetcher — the resolver's port. The
@@ -238,7 +248,7 @@ export class CimdResolver {
 			return {
 				ok: false,
 				reason: `client_id host is not a trusted CIMD host: ${url.host}`,
-				untrustedHost: url.host,
+				host: { name: url.host, problem: 'untrusted' },
 			};
 		}
 		const cached = this.cache.get(clientId);
@@ -250,10 +260,11 @@ export class CimdResolver {
 		try {
 			result = await this.fetcher(clientId);
 		} catch (e) {
-			return {
-				ok: false,
-				reason: e instanceof Error ? e.message : 'could not fetch CIMD document',
-			};
+			const reason = e instanceof Error ? e.message : 'could not fetch CIMD document';
+			if (e instanceof CimdHostUnreachableError) {
+				return { ok: false, reason, host: { name: url.host, problem: 'unreachable' } };
+			}
+			return { ok: false, reason };
 		}
 		if (result.status !== 200) {
 			return { ok: false, reason: `CIMD document returned HTTP ${result.status}` };

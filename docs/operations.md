@@ -56,7 +56,18 @@ When hosted sign-in refuses a client because its callback URL or metadata-docume
 {"ts":"...","level":"warning","event":"oauth_client_refused","variable":"MCP_OAUTH_ALLOWED_REDIRECTS","value":"https://client.example/oauth/callback"}
 ```
 
-Anyone can cause this line, so read the variable's entry under [Hosted OAuth proxy](deployment.md#hosted-oauth-proxy) before adding a value. At most ten such lines are logged a minute, and the rest are dropped.
+Anyone can cause this line, so read the variable's entry under [Hosted OAuth proxy](deployment.md#hosted-oauth-proxy) before adding a value.
+
+When hosted sign-in cannot reach the host of a client's metadata document, it logs the host:
+
+```json
+{"ts":"...","level":"warning","event":"oauth_client_document_unreachable","host":"client.example"}
+```
+
+If your network blocks that host, let the server reach it, or set
+[`MCP_OAUTH_CIMD`](deployment.md#hosted-oauth-proxy) to `false`.
+
+The two events share a limit of ten lines a minute, and the rest are dropped.
 
 ### Health vs readiness
 

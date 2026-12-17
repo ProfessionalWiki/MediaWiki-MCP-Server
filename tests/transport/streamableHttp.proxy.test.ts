@@ -7,9 +7,12 @@ import { buildApp, type BuildAppDeps } from '../../src/transport/streamableHttp.
 import { resolveUpstreamBearer } from '../../src/auth/upstreamBearer.ts';
 import { createAppState } from '../../src/wikis/state.ts';
 import { InMemoryProxyStore } from '../../src/auth/authorizationServer/proxyStore.ts';
-import { CimdResolver } from '../../src/auth/authorizationServer/cimd.ts';
-import type { CimdFetchResult } from '../../src/auth/authorizationServer/cimd.ts';
-import { verifyAccessToken } from '../../src/auth/authorizationServer/jwt.ts';
+import {
+	CimdHostUnreachableError,
+	CimdResolver,
+	type CimdFetchResult,
+} from '../../src/auth/authorizationServer/cimd.ts';
+import { mintRefreshToken, verifyAccessToken } from '../../src/auth/authorizationServer/jwt.ts';
 import type { ProxyConfig } from '../../src/auth/authorizationServer/proxyConfig.ts';
 import { fakeProxyConfig } from '../helpers/fakeProxyConfig.ts';
 import { fakeHostedProxy } from '../helpers/fakeHostedProxy.ts';
@@ -21,7 +24,7 @@ import { createSharedContext } from '../../src/runtime/createContext.ts';
 import { logger } from '../../src/runtime/logger.ts';
 import { withRequestContext, getRuntimeToken } from '../../src/runtime/requestContext.ts';
 import { startFakeAs, type FakeAsHandle } from '../helpers/fakeAuthorizationServer.ts';
-import { runHostedFlow, setCookieHeaders } from '../helpers/fakeMcpClient.ts';
+import { registerClient, runHostedFlow, setCookieHeaders } from '../helpers/fakeMcpClient.ts';
 import { readAuthPolicy } from '../../src/runtime/authShape.ts';
 import { fakeAppDeps } from '../helpers/fakeAppDeps.ts';
 import { exchangeClientFixture, wikiAccessToken } from '../helpers/exchangeClient.ts';
@@ -100,6 +103,38 @@ function makeDeps(
 			await onServe?.();
 			return stubCreateServer();
 		},
+	});
+}
+
+// An app whose metadata-document resolver trusts vscode.dev and fetches through `fetcher`.
+function appResolvingCimdWith(
+	pc: ProxyConfig,
+	fetcher: (url: string) => Promise<CimdFetchResult>,
+): ReturnType<typeof buildApp>['app'] {
+	const store = new InMemoryProxyStore();
+	const cimdResolver = new CimdResolver((h) => h === 'vscode.dev', fetcher);
+	return buildApp({
+		...makeDeps('https://wiki.example', store, pc),
+		auth: readAuthPolicy(process.env, 'http', fakeHostedProxy(pc, store, cimdResolver), null),
+	}).app;
+}
+
+const CIMD_CLIENT_ID = 'https://vscode.dev/oauth/client-metadata.json';
+const CIMD_REDIRECT_URI = 'https://vscode.dev/redirect';
+
+function authorizeClient(
+	app: ReturnType<typeof buildApp>['app'],
+	clientId: string,
+	redirectUri: string,
+): request.Test {
+	return request(app).get('/mcp/authorize').query({
+		response_type: 'code',
+		client_id: clientId,
+		code_challenge: 'abc123',
+		code_challenge_method: 'S256',
+		redirect_uri: redirectUri,
+		state: 's',
+		resource: ISSUER,
 	});
 }
 
@@ -829,6 +864,62 @@ describe('hosted OAuth proxy — end-to-end (real buildApp routes)', () => {
 		expect(res.headers['content-type']).toMatch(/html/);
 		expect(res.text).toMatch(/Authorization failed/);
 	});
+
+	it('CIMD off: refuses a URL client_id without fetching its metadata document', async () => {
+		const fetcher = vi.fn();
+		const app = appResolvingCimdWith(
+			{ ...proxyConfig('https://wiki.example'), cimdEnabled: false },
+			fetcher,
+		);
+
+		const res = await authorizeClient(app, CIMD_CLIENT_ID, CIMD_REDIRECT_URI);
+
+		expect(res.status).toBe(400);
+		expect(res.text).toMatch(/remove the server from your MCP client and add it again/);
+		expect(fetcher).not.toHaveBeenCalled();
+	});
+
+	it('CIMD off: shows a registered client the consent page', async () => {
+		const pc = { ...proxyConfig('https://wiki.example'), cimdEnabled: false };
+		const { app } = buildApp(makeDeps('https://wiki.example', new InMemoryProxyStore(), pc));
+		const redirectUri = 'http://127.0.0.1:47100/cb';
+		const { clientId } = await registerClient(app, redirectUri, 'Registered');
+
+		const res = await authorizeClient(app, clientId, redirectUri);
+
+		expect(res.status).toBe(200);
+		expect(res.text).toContain('Allow Registered');
+	});
+
+	it('CIMD off: keeps refreshing a sign-in made with a metadata document', async () => {
+		fakeAs = await startFakeAs();
+		const store = new InMemoryProxyStore();
+		const pc = { ...proxyConfig(fakeAs.url), cimdEnabled: false };
+		const clientId = 'https://vscode.dev/oauth/client-metadata.json';
+		const upstreamTokenId = store.putUpstreamToken({
+			accessToken: 'wiki-access',
+			refreshToken: 'wiki-refresh',
+			expiresAt: Date.now() + 60_000,
+			clientId,
+			wikiKey: pc.wikiKey,
+		});
+		store.setRefreshId(upstreamTokenId, 'RID0');
+		const refreshToken = await mintRefreshToken({
+			issuer: pc.issuer,
+			signingKey: pc.signingKey,
+			upstreamTokenId,
+			refreshId: 'RID0',
+			ttlMs: 60_000,
+		});
+		const { app } = buildApp(makeDeps(fakeAs.url, store, pc));
+
+		const res = await request(app)
+			.post('/mcp/token')
+			.type('form')
+			.send({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId });
+
+		expect(res.status).toBe(200);
+	});
 });
 
 describe('private wiki — connection-time auth challenge', () => {
@@ -1156,6 +1247,18 @@ describe('hosted OAuth proxy — refused clients are logged for the operator', (
 				value: 'client.example:8443',
 				variable: 'MCP_OAUTH_CIMD_ALLOWED_HOSTS',
 			}),
+		]);
+	});
+
+	it('logs the host of a client whose metadata document host cannot be reached', async () => {
+		const app = appResolvingCimdWith(proxyConfig('https://wiki.example'), () =>
+			Promise.reject(new CimdHostUnreachableError('connect ETIMEDOUT')),
+		);
+
+		await authorizeClient(app, CIMD_CLIENT_ID, CIMD_REDIRECT_URI);
+
+		expect(captureEvents(stderrSpy, 'oauth_client_document_unreachable')).toEqual([
+			expect.objectContaining({ level: 'warning', host: 'vscode.dev' }),
 		]);
 	});
 });

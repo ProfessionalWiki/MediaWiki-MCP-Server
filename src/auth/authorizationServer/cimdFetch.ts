@@ -1,11 +1,7 @@
 import { fetch, type Agent } from 'undici';
 import { USER_AGENT } from '../../runtime/constants.ts';
-import {
-	assertPublicDestination,
-	buildPinnedAgent,
-	SsrfValidationError,
-} from '../../outbound/ssrfGuard.ts';
-import type { CimdFetchResult } from './cimd.ts';
+import { assertPublicDestination, buildPinnedAgent } from '../../outbound/ssrfGuard.ts';
+import { CimdHostUnreachableError, type CimdFetchResult } from './cimd.ts';
 import { errorMessage } from '../../errors/errorMessage.ts';
 
 const DEFAULT_MAX_BYTES = 5 * 1024; // IETF CIMD draft recommended read cap.
@@ -73,10 +69,7 @@ export async function fetchCimdDocument(
 		if (e instanceof CimdFetchError) {
 			throw e;
 		}
-		if (e instanceof SsrfValidationError) {
-			throw new CimdFetchError(`SSRF guard rejected the document URL: ${e.message}`);
-		}
-		throw new CimdFetchError(`could not fetch CIMD document: ${errorMessage(e)}`);
+		throw new CimdHostUnreachableError(`could not fetch CIMD document: ${errorMessage(e)}`);
 	} finally {
 		clearTimeout(timer);
 		agent?.destroy().catch(() => {});

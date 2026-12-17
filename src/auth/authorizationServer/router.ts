@@ -129,17 +129,28 @@ export function mountAuthorizationServer(app: express.Express, proxy: HostedProx
 	});
 
 	// Resolve a client_id to a ClientRecord: CIMD (fetch its metadata document) for a
-	// URL id, else the DCR store. `error` is set (with a reason) only when a CIMD
-	// resolve fails.
+	// URL id, else the DCR store. `error` is set (with a reason) only when a URL id is
+	// refused.
 	async function resolveClient(clientId: string | undefined): Promise<{
 		client: ClientRecord | undefined;
 		error?: string;
 	}> {
 		if (clientId && isCimdClientId(clientId)) {
+			if (!pc.cimdEnabled) {
+				return {
+					client: undefined,
+					error:
+						'this server does not accept client ID metadata documents: ' +
+						'remove the server from your MCP client and add it again',
+				};
+			}
 			const r = await cimdResolver.resolve(clientId);
 			if (!r.ok) {
-				if (r.untrustedHost !== undefined) {
-					clientRefusalLog.refusedCimdHost(r.untrustedHost);
+				if (r.host?.problem === 'untrusted') {
+					clientRefusalLog.refusedCimdHost(r.host.name);
+				}
+				if (r.host?.problem === 'unreachable') {
+					clientRefusalLog.unreachableCimdHost(r.host.name);
 				}
 				return { client: undefined, error: r.reason };
 			}
