@@ -157,6 +157,10 @@ export class MwnProviderImpl implements MwnProvider {
 		const instance = this.createMwn(options);
 		forwardCallerAddress(instance);
 		sendOnWikiOrigin(instance, () => headers);
+		if (effectiveToken) {
+			// mwn adds the token to its own API requests, but not to a `rawRequest`.
+			sendOnWikiOrigin(instance, () => ({ Authorization: `Bearer ${effectiveToken}` }));
+		}
 		explainBasicChallenge(instance, sendsHeaders(config));
 		try {
 			// `Mwn.init` constructs and signs in in one step, leaving nowhere to

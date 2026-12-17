@@ -101,36 +101,6 @@ describe('get-file-data', () => {
 		expect((mock.request.mock.calls[0][0] as { titles: string }).titles).toBe('Datei:Example.png');
 	});
 
-	it('attaches the OAuth2 bearer when the file is same-origin as the wiki API', async () => {
-		const mock = mwnWith(IMAGE_INFO);
-		mock.usingOAuth2 = true;
-		mock.options = { apiUrl: 'https://test.wiki/w/api.php', OAuth2AccessToken: 'secret-token' };
-		const ctx = contextOn(mock);
-
-		await getFileData.handle({ title: 'Example.png', format: 'image' }, ctx);
-
-		expect(mock.rawRequest).toHaveBeenCalledWith(
-			expect.objectContaining({
-				headers: expect.objectContaining({ Authorization: 'Bearer secret-token' }),
-			}),
-		);
-	});
-
-	it('does not leak the bearer to a different-origin file host', async () => {
-		const mock = mwnWith({
-			...IMAGE_INFO,
-			thumburl: 'https://cdn.example.org/thumb/example.png/1024px-example.png',
-		});
-		mock.usingOAuth2 = true;
-		mock.options = { apiUrl: 'https://test.wiki/w/api.php', OAuth2AccessToken: 'secret-token' };
-		const ctx = contextOn(mock);
-
-		await getFileData.handle({ title: 'Example.png', format: 'image' }, ctx);
-
-		const firstCallArg = mock.rawRequest.mock.calls[0][0] as { headers?: Record<string, string> };
-		expect(firstCallArg.headers?.Authorization).toBeUndefined();
-	});
-
 	it('preserves the image block through the dispatcher (no structuredContent clobber)', async () => {
 		const mock = mwnWith(IMAGE_INFO);
 		const ctx = contextOn(mock);
@@ -468,20 +438,6 @@ describe("get-file-data with format 'original'", () => {
 		const result = await getOriginalFile('text/plain', Buffer.from('short'));
 
 		expect(assertStructuredData(result)).not.toHaveProperty('truncation');
-	});
-
-	it("downloads the original file with the wiki's OAuth token", async () => {
-		const mock = originalFileMwn('image/svg+xml', Buffer.from('<svg/>'));
-		mock.usingOAuth2 = true;
-		mock.options = { apiUrl: 'https://test.wiki/w/api.php', OAuth2AccessToken: 'secret-token' };
-
-		await getOriginalFileFrom(mock);
-
-		expect(mock.rawRequest).toHaveBeenCalledWith(
-			expect.objectContaining({
-				headers: expect.objectContaining({ Authorization: 'Bearer secret-token' }),
-			}),
-		);
 	});
 
 	it('stops downloading once it has more than it can return', async () => {

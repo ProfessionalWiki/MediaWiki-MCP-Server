@@ -375,6 +375,51 @@ describe('MwnProviderImpl', () => {
 		expect(wikis.requests[0]?.signal?.aborted).toBe(false);
 	});
 
+	describe('the OAuth 2 token on a raw request', () => {
+		const ON_THE_WIKI = 'https://a.example.com/w/rest.php/v1/page/Main_Page';
+
+		async function rawRequestTo(provider: MwnProvider, url: string): Promise<void> {
+			const mwn = await provider.get('a');
+			await mwn.rawRequest({ url, method: 'get' });
+		}
+
+		it('reaches the wiki', async () => {
+			const wiki = wikiReceiving('Authorization');
+			const provider = providerOn(wiki, { configs: { a: { ...sample('a'), token: 'T' } } });
+
+			await rawRequestTo(provider, ON_THE_WIKI);
+
+			expect(wiki.received.at(-1)?.value).toBe('Bearer T');
+		});
+
+		it('reaches the wiki when it comes with the request', async () => {
+			const wiki = wikiReceiving('Authorization');
+			const provider = providerOn(wiki, { configs: { a: sample('a') }, runtimeToken: 'R' });
+
+			await rawRequestTo(provider, ON_THE_WIKI);
+
+			expect(wiki.received.at(-1)?.value).toBe('Bearer R');
+		});
+
+		it('is not sent to a host other than the wiki', async () => {
+			const wiki = wikiReceiving('Authorization');
+			const provider = providerOn(wiki, { configs: { a: { ...sample('a'), token: 'T' } } });
+
+			await rawRequestTo(provider, 'https://upload.example/a.png');
+
+			expect(wiki.received.at(-1)).toEqual({ url: 'https://upload.example/a.png' });
+		});
+
+		it('is not sent by a wiki that signs in with a bot password', async () => {
+			const wiki = wikiReceiving('Authorization');
+			const provider = providerOn(wiki, { configs: { a: { ...sample('a'), ...BOT_PASSWORD } } });
+
+			await rawRequestTo(provider, ON_THE_WIKI);
+
+			expect(wiki.received.at(-1)?.value).toBeUndefined();
+		});
+	});
+
 	describe("a caller's address", () => {
 		async function read(provider: MwnProvider): Promise<void> {
 			const mwn = await provider.get('a');

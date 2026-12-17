@@ -8,7 +8,6 @@ import {
 	offsetFrom,
 	rowPageTruncation,
 } from '../../../results/offsetCursor.ts';
-import { wikiAuthorization } from '../../../wikis/wikiAuthorization.ts';
 
 const HARD_LIMIT = 500;
 
@@ -68,10 +67,6 @@ export const bucketQuery: Tool<typeof inputSchema> = {
 		// Bucket's string shape doesn't match the standard `{code, info}` object
 		// MwnError expects, so the resulting message is empty. `rawRequest` skips
 		// that processing.
-		const headers: Record<string, string> = {
-			'Content-Type': 'application/x-www-form-urlencoded',
-			...wikiAuthorization(mwn, mwn.options.apiUrl),
-		};
 		const axiosResponse = await mwn.rawRequest({
 			url: mwn.options.apiUrl,
 			method: 'POST',
@@ -80,7 +75,7 @@ export const bucketQuery: Tool<typeof inputSchema> = {
 				query: rendered.query,
 				format: 'json',
 			}).toString(),
-			headers,
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 		});
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Bucket action=bucket response shape; trusted at this boundary
 		const response = axiosResponse.data as BucketResponse;
