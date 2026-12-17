@@ -125,7 +125,7 @@ function providerOn(
 		runtimeToken?: string;
 		command?: typeof runExecSecret;
 	},
-): MwnProvider {
+): MwnProviderImpl {
 	return new MwnProviderImpl(
 		new WikiRegistryImpl(setup.configs, true),
 		() => setup.runtimeToken,
@@ -520,10 +520,19 @@ describe('MwnProviderImpl', () => {
 	});
 
 	describe('lazy exec-backed credentials', () => {
-		const execWiki = (name: string): WikiConfig => ({
+		const exec = { exec: { command: 'op', args: ['read', 'x'] } };
+		const execWiki = (name: string): WikiConfig => ({ ...sample(name), token: exec });
+		const execBotPasswordWiki = (name: string): WikiConfig => ({
 			...sample(name),
-			token: { exec: { command: 'op', args: ['read', 'x'] } },
+			username: exec,
+			password: exec,
 		});
+		const providerWithRuntimeToken = (command: typeof runExecSecret): MwnProviderImpl =>
+			providerOn(fakeWikis(), {
+				configs: { a: execWiki('a'), b: execBotPasswordWiki('b') },
+				runtimeToken: 'runtime-token',
+				command,
+			});
 
 		it('runs the exec command once and reuses its value when the wiki signs in again', async () => {
 			const command = vi.fn<typeof runExecSecret>().mockResolvedValue('exec-token');
@@ -565,13 +574,20 @@ describe('MwnProviderImpl', () => {
 
 		it('does not resolve config secrets when a runtime token is present', async () => {
 			const command = vi.fn<typeof runExecSecret>().mockResolvedValue('exec-token');
-			const provider = providerOn(fakeWikis(), {
-				configs: { a: execWiki('a') },
-				runtimeToken: 'runtime-token',
-				command,
-			});
+			const provider = providerWithRuntimeToken(command);
 
 			await provider.get('a');
+			await provider.get('b');
+
+			expect(command).not.toHaveBeenCalled();
+		});
+
+		it('resolves no config secret ahead of a session a runtime token opens', async () => {
+			const command = vi.fn<typeof runExecSecret>().mockResolvedValue('exec-token');
+			const provider = providerWithRuntimeToken(command);
+
+			await provider.resolveCredentials('a');
+			await provider.resolveCredentials('b');
 
 			expect(command).not.toHaveBeenCalled();
 		});

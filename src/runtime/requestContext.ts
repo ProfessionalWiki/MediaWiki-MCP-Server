@@ -40,6 +40,15 @@ export function getTokenIssuedFor(wikiKey: string): string | undefined {
 	return token?.wikiKey === wikiKey ? token.value : undefined;
 }
 
+/**
+ * Runs `fn` without a token the caller forwarded, keeping one this server
+ * issued: for work whose outcome every caller shares.
+ */
+export function withoutForwardedToken<T>(fn: () => Promise<T>): Promise<T> {
+	const forwarded = runtimeTokenStore.getStore()?.runtimeToken?.wikiKey === null;
+	return forwarded ? withRequestFields({ runtimeToken: undefined }, fn) : fn();
+}
+
 export function getClientAddress(): string | undefined {
 	return runtimeTokenStore.getStore()?.clientAddress;
 }

@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - OAuth tokens are no longer sent through a redirect from a wiki to another origin, such as to a `www.` host or from
   `http` to `https`. If a wiki's `server` redirects like that, set it to the origin the redirect leads to, or the
   wiki's tools act anonymously.
+- With `MCP_ALLOW_BEARER_PASSTHROUGH`, the server checks a wiki's extensions with the wiki's configured credentials
+  instead of a caller's forwarded token, so one caller's token no longer hides the wiki's extension tools from every
+  caller for up to a minute. A wiki that requires sign-in to read and has no `token` or bot password configured offers
+  no extension tools, and `list-wikis` reports it unreachable.
 
 ### Fixed
 
@@ -26,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - Over HTTP, the server no longer sends the caller's IP address (`X-Forwarded-For`) on to another host the wiki
   redirects to, which it did from 0.25.0 when installed through npm or npx with `axios` 1.17 or earlier. The server
   now requires `axios` 1.18.0 or later.
+- A `private` wiki that cannot be reached holds up requests for 5 seconds instead of 30 while the server checks its
+  extensions. The 5 seconds start once any command that resolves its credentials has finished.
 
 ## [0.26.0] - 2026-12-15
 

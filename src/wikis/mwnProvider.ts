@@ -19,7 +19,22 @@ export interface MwnProvider {
 	invalidate(wikiKey: string): void;
 }
 
-export class MwnProviderImpl implements MwnProvider {
+export interface CredentialResolver {
+	/**
+	 * Settles once the credentials that `get`, called now, would open the wiki's
+	 * session with are resolved, so that `get` then runs no command to resolve one.
+	 */
+	resolveCredentials(wikiKey: string): Promise<void>;
+}
+
+type Credentials = {
+	token?: string;
+	headers: Record<string, string>;
+	username?: string | null;
+	password?: string | null;
+};
+
+export class MwnProviderImpl implements MwnProvider, CredentialResolver {
 	// Cache the Promise, not the resolved instance, so concurrent first-calls
 	// for the same wiki share a single login / getSiteInfo round-trip.
 	private readonly cache = new Map<string, Promise<Mwn>>();
@@ -37,11 +52,19 @@ export class MwnProviderImpl implements MwnProvider {
 	) {}
 
 	public async get(wikiKey: string): Promise<Mwn> {
+		return this.getInstance(wikiKey, this.configOf(wikiKey));
+	}
+
+	public async resolveCredentials(wikiKey: string): Promise<void> {
+		await this.credentials(wikiKey, this.configOf(wikiKey), this.getRuntimeToken(wikiKey));
+	}
+
+	private configOf(wikiKey: string): Readonly<WikiConfig> {
 		const config = this.wikis.get(wikiKey);
 		if (!config) {
 			throw new Error(`Wiki "${wikiKey}" not found`);
 		}
-		return this.getInstance(wikiKey, config);
+		return config;
 	}
 
 	private async getInstance(key: string, config: Readonly<WikiConfig>): Promise<Mwn> {
@@ -110,20 +133,16 @@ export class MwnProviderImpl implements MwnProvider {
 		return resolved;
 	}
 
-	private async create(
+	// Resolves only the secrets the session uses, since resolving one may run a command.
+	private async credentials(
 		key: string,
 		config: Readonly<WikiConfig>,
 		runtimeToken?: string,
-	): Promise<Mwn> {
-		const { server, scriptpath } = config;
+	): Promise<Credentials> {
+		const token =
+			runtimeToken ?? (await this.resolveSecret(key, 'token', config.token)) ?? undefined;
 
-		// A runtime token always wins, so config secrets are not even resolved
-		// in that path. Otherwise resolve the config token; only if there is no
-		// token at all do we resolve the bot-password pair.
-		const token = runtimeToken ? undefined : await this.resolveSecret(key, 'token', config.token);
-		const effectiveToken: string | undefined = runtimeToken ?? token ?? undefined;
-
-		if (effectiveToken && setsAuthorization(config.headers)) {
+		if (token && setsAuthorization(config.headers)) {
 			throw new ClassifiedError(
 				'authentication',
 				`Wiki "${key}" sends an Authorization header of its own, set in its configured headers, so it cannot also take this request's OAuth token.`,
@@ -131,19 +150,34 @@ export class MwnProviderImpl implements MwnProvider {
 		}
 		const headers = await this.resolveHeaders(key, config.headers);
 
-		let username: string | null = null;
-		let password: string | null = null;
-		if (!effectiveToken) {
-			username = await this.resolveSecret(key, 'username', config.username);
-			password = await this.resolveSecret(key, 'password', config.password);
+		if (token) {
+			return { token, headers };
 		}
+		return {
+			headers,
+			username: await this.resolveSecret(key, 'username', config.username),
+			password: await this.resolveSecret(key, 'password', config.password),
+		};
+	}
+
+	private async create(
+		key: string,
+		config: Readonly<WikiConfig>,
+		runtimeToken?: string,
+	): Promise<Mwn> {
+		const { server, scriptpath } = config;
+		const { token, headers, username, password } = await this.credentials(
+			key,
+			config,
+			runtimeToken,
+		);
 
 		const options: MwnOptions = {
 			apiUrl: `${server}${scriptpath}/api.php`,
 			userAgent: USER_AGENT,
 		};
-		if (effectiveToken) {
-			options.OAuth2AccessToken = effectiveToken;
+		if (token) {
+			options.OAuth2AccessToken = token;
 		} else if (username && password) {
 			options.username = username;
 			options.password = password;
@@ -157,9 +191,9 @@ export class MwnProviderImpl implements MwnProvider {
 		const instance = this.createMwn(options);
 		forwardCallerAddress(instance);
 		sendOnWikiOrigin(instance, () => headers);
-		if (effectiveToken) {
+		if (token) {
 			// mwn adds the token to its own API requests, but not to a `rawRequest`.
-			sendOnWikiOrigin(instance, () => ({ Authorization: `Bearer ${effectiveToken}` }));
+			sendOnWikiOrigin(instance, () => ({ Authorization: `Bearer ${token}` }));
 		}
 		explainBasicChallenge(instance, sendsHeaders(config));
 		try {
@@ -173,7 +207,7 @@ export class MwnProviderImpl implements MwnProvider {
 				instance,
 				callDeadline(WIKI_CONNECT_TIMEOUT_MS, 'connecting'),
 			);
-			if (effectiveToken) {
+			if (token) {
 				// Makes no request, so it has no reason to go through the view.
 				instance.initOAuth();
 				await connecting.getTokensAndSiteInfo();
@@ -183,10 +217,10 @@ export class MwnProviderImpl implements MwnProvider {
 				await connecting.getSiteInfo();
 			}
 		} catch (error: unknown) {
-			redactAuthorizationHeader(error, effectiveToken);
+			redactAuthorizationHeader(error, token);
 			throw error;
 		}
 
-		return wrapMwnErrors(instance, effectiveToken);
+		return wrapMwnErrors(instance, token);
 	}
 }
