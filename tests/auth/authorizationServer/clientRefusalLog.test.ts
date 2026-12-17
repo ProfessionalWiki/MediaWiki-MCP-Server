@@ -44,6 +44,16 @@ describe('createClientRefusalLog', () => {
 		expect(loggedLines()).toHaveLength(10);
 	});
 
+	it('counts unreachable metadata hosts against the same ten a minute', () => {
+		const log = createClientRefusalLog(fakeClock().now);
+		refuseCallbacks(log, 9);
+
+		log.unreachableCimdHost('client.example');
+		log.unreachableCimdHost('client.example');
+
+		expect(captureEvents(stderrSpy, 'oauth_client_document_unreachable')).toHaveLength(1);
+	});
+
 	it('logs refusals again a minute after the first, even while they keep coming', () => {
 		const clock = fakeClock();
 		const log = createClientRefusalLog(clock.now);

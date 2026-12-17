@@ -33,6 +33,11 @@ describe('buildAsMetadata', () => {
 		expect(doc.token_endpoint_auth_methods_supported).toEqual(['none']);
 	});
 
+	it('does not advertise CIMD support when it is turned off', () => {
+		const doc = buildAsMetadata({ ...pc, cimdEnabled: false });
+		expect(doc.client_id_metadata_document_supported).toBe(false);
+	});
+
 	describe('with an exchange client', () => {
 		const m = buildAsMetadata({
 			...pc,

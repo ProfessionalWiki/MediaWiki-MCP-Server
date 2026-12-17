@@ -22,6 +22,7 @@ export function fakeProxyConfig(overrides: Partial<ProxyConfig> = {}): ProxyConf
 		tokenTtlMs: 1000,
 		redirectAllowlist: [],
 		cimdAllowedHosts: [],
+		cimdEnabled: true,
 		exchangeClient: null,
 		...overrides,
 	};

@@ -10,6 +10,7 @@ import {
 	synthesizeClientRecord,
 	cimdTtlMs,
 	CimdResolver,
+	CimdHostUnreachableError,
 } from '../../../src/auth/authorizationServer/cimd.ts';
 
 describe('isCimdClientId', () => {
@@ -248,6 +249,31 @@ describe('CimdResolver', () => {
 		});
 		const r = await new CimdResolver(allow, fetcher).resolve(URL_ID);
 		expect(!r.ok && r.reason).toBe('boom');
+	});
+	it('names the host, port included, when the fetcher cannot reach it', async () => {
+		const fetcher = vi.fn(async () => {
+			throw new CimdHostUnreachableError('connect ETIMEDOUT');
+		});
+		const r = await new CimdResolver((h) => h === 'vscode.dev:8443', fetcher).resolve(
+			'https://vscode.dev:8443/c.json',
+		);
+		expect(!r.ok && r.host).toEqual({ name: 'vscode.dev:8443', problem: 'unreachable' });
+	});
+	it.each([
+		['an error status', async () => ({ status: 404, body: '', cacheControl: null })],
+		[
+			'a body that is not JSON',
+			async () => ({ status: 200, body: 'not json', cacheControl: null }),
+		],
+		[
+			'any other fetch failure',
+			async () => {
+				throw new Error('document exceeds 5120-byte cap');
+			},
+		],
+	])('does not name an unreachable host for %s', async (_failure, fetcher) => {
+		const r = await new CimdResolver(allow, fetcher).resolve(URL_ID);
+		expect(!r.ok && r.host).toBeUndefined();
 	});
 	it('refetches after the TTL expires', async () => {
 		let t = 0;

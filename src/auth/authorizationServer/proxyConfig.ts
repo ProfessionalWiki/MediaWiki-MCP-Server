@@ -31,6 +31,7 @@ export interface ProxyConfig {
 	tokenTtlMs: number;
 	redirectAllowlist: RedirectAllowlist;
 	cimdAllowedHosts: string[];
+	cimdEnabled: boolean;
 	exchangeClient: ExchangeClient | null;
 }
 
@@ -126,6 +127,7 @@ export function resolveProxyConfig(
 	} catch (e) {
 		throw new ProxyConfigError(`MCP_OAUTH_CIMD_ALLOWED_HOSTS: ${errorMessage(e)}`);
 	}
+	const cimdEnabled = parseCimdEnabled(env.MCP_OAUTH_CIMD);
 
 	let exchangeClient: ExchangeClient | null;
 	try {
@@ -148,8 +150,20 @@ export function resolveProxyConfig(
 		tokenTtlMs,
 		redirectAllowlist,
 		cimdAllowedHosts,
+		cimdEnabled,
 		exchangeClient,
 	};
+}
+
+function parseCimdEnabled(raw: string | undefined): boolean {
+	const value = raw?.trim() ?? '';
+	if (value === '' || value === 'true') {
+		return true;
+	}
+	if (value === 'false') {
+		return false;
+	}
+	throw new ProxyConfigError(`MCP_OAUTH_CIMD must be true or false, not "${value}".`);
 }
 
 // Accepts "55m" | "1h" | "30d", or a bare number = seconds.

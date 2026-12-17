@@ -35,6 +35,7 @@ import {
 	fetchCimdDocument,
 	CimdFetchError,
 } from '../../../src/auth/authorizationServer/cimdFetch.ts';
+import { CimdHostUnreachableError } from '../../../src/auth/authorizationServer/cimd.ts';
 import { SsrfValidationError } from '../../../src/outbound/ssrfGuard.ts';
 
 function bodyOf(text: string) {
@@ -86,20 +87,28 @@ describe('fetchCimdDocument', () => {
 		).rejects.toBeInstanceOf(CimdFetchError);
 	});
 
-	it('wraps an SSRF rejection and never calls fetch', async () => {
+	it('reports a host that resolves to a non-public address as unreachable, without fetching', async () => {
 		assertPublicDestinationMock.mockRejectedValueOnce(
-			new SsrfValidationError('resolves to 127.0.0.1 (loopback)'),
+			new SsrfValidationError('resolves to 0.0.0.0 (unspecified)'),
 		);
-		await expect(fetchCimdDocument('https://evil.example/c.json')).rejects.toBeInstanceOf(
-			CimdFetchError,
+		await expect(fetchCimdDocument('https://vscode.dev/c.json')).rejects.toBeInstanceOf(
+			CimdHostUnreachableError,
 		);
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it('wraps a timeout/abort into CimdFetchError', async () => {
-		fetchMock.mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+	it.each([
+		['a timeout', Object.assign(new Error('aborted'), { name: 'AbortError' })],
+		[
+			'a refused connection',
+			new TypeError('fetch failed', {
+				cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+			}),
+		],
+	])('reports %s as an unreachable host', async (_failure, error) => {
+		fetchMock.mockRejectedValue(error);
 		await expect(
 			fetchCimdDocument('https://vscode.dev/c.json', { timeoutMs: 1 }),
-		).rejects.toBeInstanceOf(CimdFetchError);
+		).rejects.toBeInstanceOf(CimdHostUnreachableError);
 	});
 });

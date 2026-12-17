@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   `MCP_ALLOW_STATIC_FALLBACK=true`, as one with `token` does. See
   [HTTP headers](docs/configuration.md#http-headers-headers).
 - `get-file-data` with `format: 'text-layer'` returns the text layer the wiki stored for a PDF or DjVu file, page by page, and `pages` selects which pages, such as `'15-20,47'`. A response holds the pages that fit `MCP_CONTENT_MAX_BYTES` (default 75000 bytes), and a marker names the pages left out.
+- Hosted sign-in works on a server that cannot reach the hosts of clients' Client ID Metadata Documents: set
+  `MCP_OAUTH_CIMD=false`, and clients register instead. A client that already tried a metadata document registers
+  only after its user removes the server from it and adds it again. A host the server cannot reach is logged as
+  `oauth_client_document_unreachable`. See [Refused sign-ins](docs/operations.md#refused-sign-ins).
 
 ### Changed
 

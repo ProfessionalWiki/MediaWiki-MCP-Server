@@ -1,12 +1,14 @@
-import { emitTelemetryEvent } from '../../runtime/logger.ts';
+import { emitTelemetryEvent, type LogContext } from '../../runtime/logger.ts';
 import { canBeListedExactly } from './redirectPolicy.ts';
 
-/** Tells the operator what to allow when hosted sign-in refuses a client. */
+/** Tells the operator why hosted sign-in refused a client. */
 export interface ClientRefusalLog {
 	/** A client asked to register a redirect URI that no allowlist admits. */
 	refusedRedirect(uri: string): void;
 	/** A client identified itself by a metadata document on an untrusted host. */
 	refusedCimdHost(host: string): void;
+	/** A client's metadata document is on a trusted host the server could not reach. */
+	unreachableCimdHost(host: string): void;
 }
 
 // Registration and authorization are unauthenticated, so anyone can trigger a
@@ -23,7 +25,7 @@ export function createClientRefusalLog(now: () => number): ClientRefusalLog {
 	let windowStart = -Infinity;
 	let linesInWindow = 0;
 
-	function report(variable: string, value: string): void {
+	function emit(data: LogContext): void {
 		const t = now();
 		if (t - windowStart >= WINDOW_MS) {
 			windowStart = t;
@@ -33,7 +35,11 @@ export function createClientRefusalLog(now: () => number): ClientRefusalLog {
 			return;
 		}
 		linesInWindow++;
-		emitTelemetryEvent('warning', { event: 'oauth_client_refused', variable, value });
+		emitTelemetryEvent('warning', data);
+	}
+
+	function report(variable: string, value: string): void {
+		emit({ event: 'oauth_client_refused', variable, value });
 	}
 
 	return {
@@ -43,5 +49,6 @@ export function createClientRefusalLog(now: () => number): ClientRefusalLog {
 			}
 		},
 		refusedCimdHost: (host) => report('MCP_OAUTH_CIMD_ALLOWED_HOSTS', host),
+		unreachableCimdHost: (host) => emit({ event: 'oauth_client_document_unreachable', host }),
 	};
 }
