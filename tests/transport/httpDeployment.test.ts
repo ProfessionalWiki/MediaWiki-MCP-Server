@@ -44,6 +44,13 @@ describe('checkHttpDeployment', () => {
 		expect(result.refusal).toContain('MCP_ALLOW_STATIC_FALLBACK=true');
 	});
 
+	it('refuses to start while a wiki sends headers, naming them as a field to remove', () => {
+		const result = check({ staff: wiki({ headers: { 'X-Remote-User': 'Bot' } }) });
+
+		expect(result.refusal).toContain('staff');
+		expect(result.refusal).toContain('`headers`');
+	});
+
 	it('warns instead of refusing once the shared identity is opted into', () => {
 		const result = check(
 			{ staff: wiki({ token: 'abc' }) },

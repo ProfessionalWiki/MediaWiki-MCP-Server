@@ -9,7 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ### Added
 
 - A per-wiki `headers` field sets HTTP headers to send with every request to the wiki, such as the credentials a web
-  server or gateway in front of it asks for. See [HTTP headers](docs/configuration.md#http-headers-headers).
+  server or gateway in front of it asks for. Over the HTTP transport, a wiki with `headers` needs
+  `MCP_ALLOW_STATIC_FALLBACK=true`, as one with `token` does. See
+  [HTTP headers](docs/configuration.md#http-headers-headers).
 - `get-file-data` with `format: 'text-layer'` returns the text layer the wiki stored for a PDF or DjVu file, page by page, and `pages` selects which pages, such as `'15-20,47'`. A response holds the pages that fit `MCP_CONTENT_MAX_BYTES` (default 75000 bytes), and a marker names the pages left out.
 
 ### Fixed
