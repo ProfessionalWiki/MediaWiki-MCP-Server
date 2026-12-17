@@ -23,7 +23,8 @@ export function sendOnWikiOrigin(
 			for (const name of names) {
 				config.headers.set(name, headers[name]);
 			}
-			// A redirect to another origin otherwise keeps every header but credentials.
+			// A redirect to another origin otherwise keeps these headers. axios before
+			// 1.18 ignores this, which is why package.json names axios.
 			config.sensitiveHeaders = [...(config.sensitiveHeaders ?? []), ...names];
 		}
 		return config;
