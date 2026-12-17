@@ -2,7 +2,6 @@ import type { Mwn } from 'mwn';
 import { ClassifiedError, type ErrorCategory } from '../../../errors/classifyError.ts';
 import { WikiTimeoutError } from '../../../errors/wikiTimeoutError.ts';
 import { errorMessage } from '../../../errors/errorMessage.ts';
-import { wikiAuthorization } from '../../../wikis/wikiAuthorization.ts';
 
 export interface NeoWikiRequestSpec {
 	readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -78,10 +77,7 @@ export async function neowikiRequest<T = unknown>(mwn: Mwn, spec: NeoWikiRequest
 		url += `?${new URLSearchParams(spec.query).toString()}`;
 	}
 
-	const headers: Record<string, string> = {
-		Accept: 'application/json',
-		...wikiAuthorization(mwn, url),
-	};
+	const headers: Record<string, string> = { Accept: 'application/json' };
 	if (spec.body !== undefined) {
 		headers['Content-Type'] = 'application/json';
 	}

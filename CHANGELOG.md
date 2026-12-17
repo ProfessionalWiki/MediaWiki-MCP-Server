@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   [HTTP headers](docs/configuration.md#http-headers-headers).
 - `get-file-data` with `format: 'text-layer'` returns the text layer the wiki stored for a PDF or DjVu file, page by page, and `pages` selects which pages, such as `'15-20,47'`. A response holds the pages that fit `MCP_CONTENT_MAX_BYTES` (default 75000 bytes), and a marker names the pages left out.
 
+### Changed
+
+- OAuth tokens are no longer sent through a redirect from a wiki to another origin, such as to a `www.` host or from
+  `http` to `https`. If a wiki's `server` redirects like that, set it to the origin the redirect leads to, or the
+  wiki's tools act anonymously.
+
 ### Fixed
 
 - An HTTP 401 from a wiki's API is reported as `authentication` instead of `upstream_failure`.

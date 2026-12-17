@@ -5,8 +5,7 @@ export interface MockMwn {
 	rawRequest: Mock;
 	massQuery: Mock;
 	getCsrfToken: Mock;
-	options: { apiUrl: string; OAuth2AccessToken?: string };
-	usingOAuth2: boolean;
+	options: { apiUrl: string };
 }
 
 export function createMockMwn(overrides: Partial<MockMwn> = {}): MockMwn {
@@ -16,7 +15,6 @@ export function createMockMwn(overrides: Partial<MockMwn> = {}): MockMwn {
 		massQuery: vi.fn(),
 		getCsrfToken: vi.fn(),
 		options: { apiUrl: 'https://test.wiki/w/api.php' },
-		usingOAuth2: false,
 		...overrides,
 	};
 }

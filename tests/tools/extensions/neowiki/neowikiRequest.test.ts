@@ -50,22 +50,6 @@ describe('neowikiRequest', () => {
 		expect((call.headers as Record<string, string>)['Content-Type']).toBe('application/json');
 	});
 
-	it('injects the bearer when using OAuth2, and omits it otherwise', async () => {
-		const withTok = createMockMwn({
-			usingOAuth2: true,
-			options: { apiUrl: 'https://test.wiki/w/api.php', OAuth2AccessToken: 'tok' },
-			rawRequest: vi.fn().mockResolvedValue({ data: {} }),
-		});
-		await neowikiRequest(withTok as never, { method: 'GET', path: '/schemas' });
-		const h1 = (withTok.rawRequest.mock.calls[0][0] as { headers: Record<string, string> }).headers;
-		expect(h1.Authorization).toBe('Bearer tok');
-
-		const noTok = createMockMwn({ rawRequest: vi.fn().mockResolvedValue({ data: {} }) });
-		await neowikiRequest(noTok as never, { method: 'GET', path: '/schemas' });
-		const h2 = (noTok.rawRequest.mock.calls[0][0] as { headers: Record<string, string> }).headers;
-		expect(h2.Authorization).toBeUndefined();
-	});
-
 	it('maps an errorType envelope to the right category', async () => {
 		const mock = createMockMwn({
 			rawRequest: vi

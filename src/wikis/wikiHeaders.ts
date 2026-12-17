@@ -1,5 +1,4 @@
 import type { Mwn } from 'mwn';
-import { onOrigin } from './wikiAuthorization.ts';
 
 const BASIC_AUTHENTICATION_REQUIRED =
 	'The web server in front of the wiki requires HTTP Basic authentication (HTTP 401). Set it in this wiki\'s "headers" in config.json.';
@@ -29,6 +28,17 @@ export function sendOnWikiOrigin(
 		}
 		return config;
 	});
+}
+
+function onOrigin(url: string | undefined, apiUrl: string | undefined): boolean {
+	if (url === undefined || apiUrl === undefined) {
+		return false;
+	}
+	try {
+		return new URL(url).origin === new URL(apiUrl).origin;
+	} catch {
+		return false;
+	}
 }
 
 // A Basic challenge from the wiki's web server otherwise reaches the caller as
