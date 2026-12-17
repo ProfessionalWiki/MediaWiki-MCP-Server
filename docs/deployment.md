@@ -184,7 +184,7 @@ Before you let others reach the server, confirm that:
 
 - The server's port is reachable only by your reverse proxy, and the reverse proxy terminates TLS.
 - `MCP_ALLOWED_HOSTS` lists your public hostname, and `MCP_ALLOWED_ORIGINS`, if set, lists only origins whose pages you trust to call the server.
-- No wiki in `config.json` sets `token`, or `username` and `password`. The HTTP transport refuses to start with them, because every caller without a token would act as that one account and no write could be attributed to its author. `MCP_ALLOW_STATIC_FALLBACK=true` accepts that shared identity, and the server names the affected wikis in a warning at startup.
+- No wiki in `config.json` sets static credentials: `token`, `headers`, or both `username` and `password`. The HTTP transport refuses to start with such a wiki, because every caller without its own bearer token would reach the wiki with those credentials, and no write could be attributed to its author. `MCP_ALLOW_STATIC_FALLBACK=true` accepts that, and the server names the affected wikis in a warning at startup.
 - `MCP_ALLOW_BEARER_PASSTHROUGH` is unset; see [Per-request bearer token](#per-request-bearer-token-http-transport-deprecated).
 - `MCP_TRUSTED_HOSTS` lists only hosts you control.
 - `MCP_TRUSTED_PROXIES` lists only your reverse proxy and backend: a listed address can give any address as the caller's.
@@ -321,4 +321,4 @@ With `MCP_ALLOW_BEARER_PASSTHROUGH=true`, the server forwards a caller's `Author
 
 Clients cannot discover where to get a token: create one at `Special:OAuthConsumerRegistration/propose/oauth2` on the wiki and configure it on the client. A request without a bearer is answered `401` when no configured wiki can be used without a token, and served anonymously otherwise.
 
-A request acts as, in order: its bearer, the wiki's `token`, the wiki's `username` and `password`, or anonymous. Static credentials need `MCP_ALLOW_STATIC_FALLBACK`; see the [security checklist](#security-checklist).
+A request acts as, in order: its bearer, the wiki's `token`, the wiki's `username` and `password`, or anonymous. Static credentials, `headers` included, need `MCP_ALLOW_STATIC_FALLBACK`; see the [security checklist](#security-checklist).

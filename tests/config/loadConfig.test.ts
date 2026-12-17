@@ -155,6 +155,14 @@ describe('hasStaticCredentials', () => {
 			true,
 		);
 	});
+
+	it('is true when the wiki sends a header, whatever its name', () => {
+		expect(hasStaticCredentials({ ...baseWiki, headers: { 'X-Remote-User': 'Bot' } })).toBe(true);
+	});
+
+	it('is false when headers is empty', () => {
+		expect(hasStaticCredentials({ ...baseWiki, headers: {} })).toBe(false);
+	});
 });
 
 describe('parseConfig', () => {

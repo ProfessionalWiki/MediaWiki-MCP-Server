@@ -267,8 +267,8 @@ If the OAuth extension isn't available, create a bot password at `Special:BotPas
 ## HTTP headers (`headers`)
 
 `headers` sets HTTP headers that the server sends with every request to the wiki, such as the credentials a web server
-or gateway in front of it asks for. Over the HTTP transport, it sends them for every caller, so credentials in them let
-through whoever can reach the server.
+or gateway in front of it asks for. Over the HTTP transport, the server refuses to start with a wiki that sets `headers`
+unless `MCP_ALLOW_STATIC_FALLBACK=true` is set; see the [security checklist](deployment.md#security-checklist).
 
 For HTTP Basic authentication, set `WIKI_BASIC_AUTH` to `user:password` encoded in base64:
 

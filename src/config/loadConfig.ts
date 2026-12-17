@@ -178,7 +178,8 @@ export interface ExecSecret {
 }
 
 export function hasStaticCredentials(wiki: WikiConfig): boolean {
-	if (isCredentialConfigured(wiki.token)) {
+	// No header name is safe to leave out: an identity can arrive in any of them.
+	if (isCredentialConfigured(wiki.token) || sendsHeaders(wiki)) {
 		return true;
 	}
 	return isCredentialConfigured(wiki.username) && isCredentialConfigured(wiki.password);

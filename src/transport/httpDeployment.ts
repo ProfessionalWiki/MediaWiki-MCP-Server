@@ -27,7 +27,7 @@ export function checkHttpDeployment(deployment: {
 				'.\n' +
 				'A request without an Authorization header would silently act as the configured identity, ' +
 				'so writes could not be attributed to the caller that made them.\n' +
-				'Remove `token`, `username`, and `password` from these wikis in config.json, ' +
+				'Remove `token`, `username`, `password`, and `headers` from these wikis in config.json, ' +
 				'or set MCP_ALLOW_STATIC_FALLBACK=true to acknowledge the shared-identity deployment shape.',
 			warnings,
 		};
