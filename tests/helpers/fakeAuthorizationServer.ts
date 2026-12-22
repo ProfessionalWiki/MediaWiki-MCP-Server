@@ -1,6 +1,6 @@
 // tests/helpers/fakeAuthorizationServer.ts
 import express from 'express';
-import type { Express, RequestHandler } from 'express';
+import type { Express, Request, RequestHandler, Response } from 'express';
 import { type Server } from 'node:http';
 import { type AddressInfo } from 'node:net';
 
@@ -19,11 +19,12 @@ export interface FakeAsOptions {
 	// token — not the proxy JWT — is what reaches the wiki action API.
 	captureApi?: boolean;
 	// When set, the default token endpoint requires this exact `client_secret` on
-	// the refresh_token grant, else it returns 401 invalid_client. This mirrors
-	// MediaWiki's Extension:OAuth, whose refresh grant demands client authentication
-	// even for a public consumer (unlike the auth-code+PKCE grant) — the behaviour
-	// the earlier permissive fake masked.
+	// the refresh_token grant, else it returns 401 invalid_client, as MediaWiki 1.45
+	// and earlier do even for a public consumer.
 	refreshRequiresClientSecret?: string;
+	// The same for the authorization_code grant, which MediaWiki authenticates only
+	// for a confidential consumer.
+	codeExchangeRequiresClientSecret?: string;
 	// Answers Extension:OAuth's profile endpoint, which names the user a token acts for.
 	profile?: RequestHandler;
 }
@@ -142,6 +143,9 @@ function makeDefaultTokenHandler(opts: FakeAsOptions): RequestHandler {
 	return (req, res) => {
 		const grant = String(req.body.grant_type ?? '');
 		if (grant === 'authorization_code') {
+			if (refusesClient(req, res, opts.codeExchangeRequiresClientSecret)) {
+				return;
+			}
 			res.json({
 				access_token: 'access-' + String(req.body.code),
 				refresh_token: 'refresh-' + String(req.body.code),
@@ -152,16 +156,7 @@ function makeDefaultTokenHandler(opts: FakeAsOptions): RequestHandler {
 			return;
 		}
 		if (grant === 'refresh_token') {
-			// Mirror MediaWiki: the refresh grant authenticates the client. A public
-			// consumer (no/wrong secret) is rejected with 401 invalid_client.
-			if (
-				opts.refreshRequiresClientSecret !== undefined &&
-				String(req.body.client_secret ?? '') !== opts.refreshRequiresClientSecret
-			) {
-				res.status(401).json({
-					error: 'invalid_client',
-					error_description: 'Client authentication failed',
-				});
+			if (refusesClient(req, res, opts.refreshRequiresClientSecret)) {
 				return;
 			}
 			res.json({
@@ -175,4 +170,15 @@ function makeDefaultTokenHandler(opts: FakeAsOptions): RequestHandler {
 		}
 		res.status(400).json({ error: 'unsupported_grant_type' });
 	};
+}
+
+function refusesClient(req: Request, res: Response, requiredSecret: string | undefined): boolean {
+	if (requiredSecret === undefined || String(req.body.client_secret ?? '') === requiredSecret) {
+		return false;
+	}
+	res.status(401).json({
+		error: 'invalid_client',
+		error_description: 'Client authentication failed',
+	});
+	return true;
 }

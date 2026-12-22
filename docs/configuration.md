@@ -22,7 +22,7 @@ Covers configuration topics beyond the basic `config.json` shape documented in [
 | `articlepath` | Yes | Path pattern for articles (typically `/wiki`) |
 | `scriptpath` | Yes | Path to MediaWiki scripts (typically `/w`) |
 | `oauth2ClientId` | No | Client key your wiki admin gives you when they register the MCP server's OAuth consumer. Opts the wiki into browser-based sign-in. See [OAuth (browser-based)](#oauth-browser-based). |
-| `oauth2ClientSecret` | No | Client secret for the **confidential** OAuth consumer used by the [hosted OAuth proxy](deployment.md#hosted-oauth-sign-in); required when that proxy is enabled. |
+| `oauth2ClientSecret` | No | Client secret your wiki admin gives you with the client key. Required for a confidential consumer, which the [hosted OAuth proxy](deployment.md#hosted-oauth-sign-in) needs. See [OAuth (browser-based)](#oauth-browser-based). |
 | `oauth2CallbackPort` | No | Loopback port for the OAuth sign-in callback. Use the same port number your admin set in the consumer's callback URL. |
 | `token` | No | OAuth2 access token for authenticated operations (manual token alternative to `oauth2ClientId`) |
 | `username` | No | Bot username (fallback when OAuth2 is not available) |
@@ -196,16 +196,19 @@ Add the values your wiki admin gives you to the wiki entry in `config.json`:
 			"articlepath": "/wiki",
 			"scriptpath": "/w",
 			"oauth2ClientId": "<from your wiki admin>",
+			"oauth2ClientSecret": "<from your wiki admin>",
 			"oauth2CallbackPort": 53117
 		}
 	}
 }
 ```
 
+Leave `oauth2ClientSecret` out if your admin gives you no client secret.
+
 What happens at runtime:
 
 - **First call.** The server opens a browser tab to the wiki's consent page. Approve, return to your terminal — the call completes.
-- **Later calls.** The server reuses the saved token. It refreshes the token automatically before it expires; you only see the consent page again if the token is revoked or you log out.
+- **Later calls.** The server reuses the saved token and refreshes it before it expires. The consent page opens again if you log out, or if the wiki refuses to refresh the token. MediaWiki 1.45 and earlier refuse without the right `oauth2ClientSecret`.
 - **Where the token lives.** Linux/macOS: `~/.config/mediawiki-mcp/credentials.json`. Windows: `%APPDATA%\mediawiki-mcp\credentials.json`. The file is mode `0600` on Unix and protected by per-user `%APPDATA%` ACLs on Windows. Token values never appear in logs or tool output.
 
 Two helper tools (stdio only):
@@ -234,15 +237,18 @@ The MCP server needs one OAuth 2.0 consumer per wiki. Registration requires Exte
 1. Go to `Special:OAuthConsumerRegistration/propose/oauth2` on the wiki.
 2. Fill the form:
    - **OAuth "callback URL"**: `http://127.0.0.1:<port>/oauth/callback`. Pick any free high port, for example `53117`. The MCP server users will need to set the same port number as `oauth2CallbackPort` in their `config.json`. Extension:OAuth requires an exact match between the registered URL and what the server sends, including the port.
-   - **Client is confidential**: leave unchecked. The MCP server runs on user machines and uses PKCE rather than a client secret.
+   - **Client is confidential**: untick it.
    - **Allowed OAuth2 grant types**: tick **Authorization code** and **Refresh token**. Leave **Client credentials** unchecked.
    - **Types of grants being requested**: pick **Request authorization for specific permissions**, then tick the categories you want the consumer to be able to request. The MCP server's tools call the wiki API on the user's behalf, so the two identity-only options aren't enough.
+
+   After you submit, record the client application key and secret from the confirmation page. The wiki shows the secret only once.
 3. Approve the consumer at `Special:OAuthManageConsumers` if your wiki requires admin approval.
-4. Hand off two values to the MCP server users:
-   - The **client application key** from the confirmation page (it goes in `oauth2ClientId`).
+4. Hand off these values to the MCP server users:
+   - The **client application key** (it goes in `oauth2ClientId`).
+   - The **client application secret** (it goes in `oauth2ClientSecret`). MediaWiki 1.45 and earlier need it to keep users signed in. If you no longer have it, reset it at `Special:OAuthConsumerRegistration/update/<client application key>`.
    - The port you used in the callback URL (it goes in `oauth2CallbackPort`).
 
-The **client application secret** is not used and can be ignored.
+On MediaWiki 1.41 and earlier, raise `$wgOAuth2RefreshTokenTTL`, for example to `'P1M'`. Its default there is one minute, so users would have to sign in again each time their access token expires.
 
 #### Suggested grants
 

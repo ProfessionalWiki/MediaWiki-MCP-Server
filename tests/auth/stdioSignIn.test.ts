@@ -61,6 +61,10 @@ function wikiCtx() {
 	return { wiki: makeWiki(fakeAs.url), oauth2ClientId: 'my-client' };
 }
 
+function consentInBrowser(): void {
+	vi.mocked(openMod).mockImplementation(fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod);
+}
+
 describe('StdioSignIn.acquire', () => {
 	it('cached fresh token: returns immediately without refresh or browser dance', async () => {
 		fakeAs = await startFakeAs();
@@ -84,9 +88,7 @@ describe('StdioSignIn.acquire', () => {
 
 	it('no stored token: runs browser dance and returns access_token', async () => {
 		fakeAs = await startFakeAs();
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 
 		const token = await new StdioSignIn().acquire('my-wiki', {
 			wiki: makeWiki(fakeAs.url),
@@ -99,9 +101,7 @@ describe('StdioSignIn.acquire', () => {
 
 	it('signs in again when the stored token came from another issuer', async () => {
 		fakeAs = await startFakeAs();
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 		await createTokenStore().put('my-wiki', {
 			access_token: 'token-from-elsewhere',
 			refresh_token: 'refresh-from-elsewhere',
@@ -121,9 +121,7 @@ describe('StdioSignIn.acquire', () => {
 
 	it('records the issuer of a token it signs in for', async () => {
 		fakeAs = await startFakeAs();
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 
 		await new StdioSignIn().acquire('my-wiki', {
 			wiki: makeWiki(fakeAs.url),
@@ -163,9 +161,7 @@ describe('StdioSignIn.acquire', () => {
 			obtained_at: new Date().toISOString(),
 		});
 
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 
 		const token = await new StdioSignIn().acquire('my-wiki', {
 			wiki: makeWiki(fakeAs.url),
@@ -220,31 +216,58 @@ describe('StdioSignIn.acquire', () => {
 		).rejects.toThrow("Wiki 'my-wiki' has no oauth2ClientId; cannot acquire OAuth token.");
 	});
 
-	it('non-invalid_grant refresh errors propagate (not swallowed)', async () => {
+	it('signs in to a confidential consumer with the configured client secret', async () => {
+		fakeAs = await startFakeAs({ codeExchangeRequiresClientSecret: 'shh' });
+		consentInBrowser();
+
+		const token = await new StdioSignIn().acquire('my-wiki', {
+			...wikiCtx(),
+			oauth2ClientSecret: ' shh\n',
+		});
+
+		expect(token).toMatch(/^access-CODE-/);
+	});
+
+	it('refreshes with the configured client secret, without a new sign-in', async () => {
+		fakeAs = await startFakeAs({ refreshRequiresClientSecret: 'shh' });
+		await storeExpiringToken();
+
+		const token = await new StdioSignIn().acquire('my-wiki', {
+			...wikiCtx(),
+			oauth2ClientSecret: 'shh',
+		});
+
+		expect(token).toBe('access-refreshed');
+		expect(vi.mocked(openMod)).not.toHaveBeenCalled();
+	});
+
+	it.each([undefined, 'wrong'])(
+		'signs in again when the wiki refuses to refresh with client secret %j',
+		async (oauth2ClientSecret) => {
+			fakeAs = await startFakeAs({ refreshRequiresClientSecret: 'shh' });
+			await storeExpiringToken();
+			consentInBrowser();
+
+			const token = await new StdioSignIn().acquire('my-wiki', {
+				...wikiCtx(),
+				oauth2ClientSecret,
+			});
+
+			expect(token).toMatch(/^access-CODE-/);
+		},
+	);
+
+	it('reports a transient refresh failure instead of signing in again', async () => {
 		fakeAs = await startFakeAs({
 			token: (_req, res) => {
-				res.status(400).json({ error: 'invalid_client' });
+				res.status(503).end();
 			},
 		});
+		await storeExpiringToken();
+		consentInBrowser();
 
-		const store = createTokenStore();
-		// Token near expiry — will trigger refresh attempt
-		await store.put('my-wiki', {
-			access_token: 'stale-access',
-			refresh_token: 'stale-refresh',
-			expires_at: futureIso(30_000),
-			scopes: ['edit'],
-			obtained_at: new Date().toISOString(),
-		});
+		await expect(new StdioSignIn().acquire('my-wiki', wikiCtx())).rejects.toThrow('503');
 
-		await expect(
-			new StdioSignIn().acquire('my-wiki', {
-				wiki: makeWiki(fakeAs.url),
-				oauth2ClientId: 'my-client',
-			}),
-		).rejects.toMatchObject({ kind: 'invalid_client' });
-
-		// open should NOT have been called — error propagated, no dance
 		expect(vi.mocked(openMod)).not.toHaveBeenCalled();
 	});
 
@@ -277,9 +300,7 @@ describe('StdioSignIn.acquire', () => {
 
 	it('concurrent first-callers share one dance (open called once)', async () => {
 		fakeAs = await startFakeAs();
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 
 		const ctx = {
 			wiki: makeWiki(fakeAs.url),

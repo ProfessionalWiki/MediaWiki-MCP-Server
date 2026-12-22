@@ -8,6 +8,7 @@ const REFRESH_THRESHOLD_MS = 60_000;
 
 export interface RefreshContext {
 	clientId: string;
+	clientSecret?: string;
 	metadata: Pick<UpstreamAsMetadata, 'token_endpoint' | 'issuer'>;
 }
 
@@ -55,6 +56,7 @@ async function doRefresh(
 			tokenEndpoint: ctx.metadata.token_endpoint,
 			refreshToken,
 			clientId: ctx.clientId,
+			clientSecret: ctx.clientSecret,
 		});
 	} catch (err: unknown) {
 		if (err instanceof OAuthFlowError) {

@@ -34,6 +34,7 @@ export class BrowserAuthError extends Error {
 export interface BrowserAuthCtx {
 	wiki: WikiSlice;
 	clientId: string;
+	clientSecret?: string;
 	scopes?: string[];
 	timeoutMs?: number;
 	/**
@@ -119,6 +120,7 @@ export async function browserAuth(wikiKey: string, ctx: BrowserAuthCtx): Promise
 			verifier,
 			clientId: ctx.clientId,
 			redirectUri,
+			clientSecret: ctx.clientSecret,
 		});
 	} catch (err: unknown) {
 		const reason = mapFlowErrorReason(err);

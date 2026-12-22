@@ -69,6 +69,7 @@ export function dispatch<TSchema extends ZodRawShape, TCtx extends SharedContext
 					token = await stdioSignIn.acquire(key, {
 						wiki: { server: config.server, scriptpath: config.scriptpath },
 						oauth2ClientId: config.oauth2ClientId,
+						oauth2ClientSecret: config.oauth2ClientSecret,
 						callbackPort:
 							typeof config.oauth2CallbackPort === 'number' ? config.oauth2CallbackPort : undefined,
 					});
