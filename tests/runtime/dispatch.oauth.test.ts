@@ -27,6 +27,10 @@ afterEach(async () => {
 	vi.clearAllMocks();
 });
 
+function consentInBrowser(): void {
+	vi.mocked(openMod).mockImplementation(fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod);
+}
+
 /** A dummy tool that returns the token its call may send to the wiki it resolved. */
 const tokenCaptureTool: Tool<Record<string, never>> = {
 	name: 'dummy',
@@ -41,9 +45,7 @@ const tokenCaptureTool: Tool<Record<string, never>> = {
 describe('dispatch OAuth integration', () => {
 	it('stdio + oauth2ClientId: acquires a token and the tool runs with it', async () => {
 		fakeAs = await startFakeAs();
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 
 		const ctx = ctxForWiki(
 			{
@@ -62,11 +64,29 @@ describe('dispatch OAuth integration', () => {
 		expect(text).toMatch(/^access-CODE-/);
 	});
 
+	it('stdio + oauth2ClientSecret: signs in with the secret of the wiki', async () => {
+		fakeAs = await startFakeAs({ codeExchangeRequiresClientSecret: 'shh' });
+		consentInBrowser();
+		const ctx = ctxForWiki(
+			{
+				sitename: 'Test',
+				server: fakeAs.url,
+				articlepath: '/wiki',
+				scriptpath: '/w',
+				oauth2ClientId: 'my-client',
+				oauth2ClientSecret: 'shh',
+			},
+			'stdio',
+		);
+
+		const result = await dispatch(tokenCaptureTool, ctx)({});
+
+		expect((result.content[0] as { text: string }).text).toMatch(/^access-CODE-/);
+	});
+
 	it('stdio + oauth2ClientId: binds the token to the wiki it was acquired for', async () => {
 		fakeAs = await startFakeAs();
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 		// The OAuth wiki is not the default, so a token bound to the default would show.
 		const ctx = ctxForWikis(
 			{
@@ -127,9 +147,7 @@ describe('dispatch OAuth integration', () => {
 
 	it('http + oauth2ClientId with no token: capability guard rejects, no sign-in or browser', async () => {
 		fakeAs = await startFakeAs();
-		vi.mocked(openMod).mockImplementation(
-			fakeBrowserDriver(fakeAs.url, 'consent') as typeof openMod,
-		);
+		consentInBrowser();
 
 		const ctx = ctxForWiki(
 			{

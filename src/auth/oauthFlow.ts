@@ -53,9 +53,8 @@ export interface ExchangeArgs {
 	verifier: string;
 	clientId: string;
 	redirectUri: string;
-	// Set only when the upstream consumer is confidential. MediaWiki requires a
-	// client secret on the refresh grant (a public client can't refresh); sending
-	// it here lets the same consumer be used confidentially for both grants.
+	// MediaWiki requires it for a confidential consumer and ignores it for a
+	// public one.
 	clientSecret?: string;
 }
 
@@ -63,13 +62,11 @@ export interface RefreshArgs {
 	tokenEndpoint: string;
 	refreshToken: string;
 	clientId: string;
-	// See ExchangeArgs.clientSecret. Without it, MediaWiki rejects a public
-	// client's refresh with invalid_client.
+	// MediaWiki 1.45 and earlier require it even for a public consumer, and answer
+	// invalid_client without it.
 	clientSecret?: string;
 }
 
-// Adds `client_secret` to a token-request body only when the upstream consumer
-// is confidential, keeping the public/PKCE default byte-for-byte unchanged.
 function withClientSecret(
 	body: Record<string, string>,
 	clientSecret?: string,

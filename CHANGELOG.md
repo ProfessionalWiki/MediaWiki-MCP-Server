@@ -34,6 +34,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - Over HTTP, the server no longer sends the caller's IP address (`X-Forwarded-For`) on to another host the wiki
   redirects to, which it did from 0.25.0 when installed through npm or npx with `axios` 1.17 or earlier. The server
   now requires `axios` 1.18.0 or later.
+- Browser-based sign-in sends the wiki's `oauth2ClientSecret`. It now works with a confidential OAuth consumer. If your
+  wiki runs MediaWiki 1.45 or earlier, set the secret to stay signed in after the access token expires; your wiki admin
+  can [provide or reset it](docs/configuration.md#for-wiki-admins-registering-the-oauth-consumer).
+- When a wiki refuses to refresh a browser-based sign-in with `invalid_client`, the browser opens to sign in again.
+  Before, every call failed until `oauth-logout`.
 - A `private` wiki that cannot be reached holds up requests for 5 seconds instead of 30 while the server checks its
   extensions. The 5 seconds start once any command that resolves its credentials has finished.
 

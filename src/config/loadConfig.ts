@@ -48,16 +48,12 @@ export interface WikiConfig {
 	 * Presence opts the wiki into OAuth: HTTP transport advertises it in
 	 * /.well-known/oauth-protected-resource, and stdio runtime triggers
 	 * a browser-based login when no live token is stored.
-	 * A public (PKCE) consumer needs no secret; set `oauth2ClientSecret` to use a
-	 * confidential consumer (required for the proxy's upstream token refresh).
 	 */
 	oauth2ClientId?: string | null;
 	/**
-	 * OAuth 2.0 client secret for a CONFIDENTIAL upstream consumer. Optional: omit
-	 * for a public (PKCE) consumer. MediaWiki requires client authentication on the
-	 * refresh grant, so without a confidential consumer + this secret the hosted
-	 * proxy cannot refresh the upstream token and a session ends when the upstream
-	 * access token expires. Being a secret, prefer `${MCP_OAUTH2_CLIENT_SECRET}`
+	 * OAuth 2.0 client secret of the consumer. The hosted proxy and any confidential
+	 * consumer require it. MediaWiki 1.45 and earlier also require it to refresh a
+	 * public consumer's token. Being a secret, prefer `${MCP_OAUTH2_CLIENT_SECRET}`
 	 * substitution or the `MCP_OAUTH2_CLIENT_SECRET` env override over config.json.
 	 */
 	oauth2ClientSecret?: string | null;
