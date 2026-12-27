@@ -123,12 +123,12 @@ Cardinality for `mcp_tool_calls_total` scales as `tools × wikis × outcomes` �
 
 ### OpenTelemetry
 
-Set `MCP_OPENTELEMETRY=true` to record each MCP request as an OpenTelemetry span and in the `mcp.server.operation.duration` histogram. Off by default, and nothing is recorded until you load an OpenTelemetry SDK into the server's process, since the server does not include one. If your platform already injects a Node.js SDK, the variable is all you need. Otherwise, add an SDK to the image:
+Set `MCP_OPENTELEMETRY=true` to record each MCP request the server handles as an OpenTelemetry span and in the `mcp.server.operation.duration` histogram. Nothing is recorded until you load an OpenTelemetry SDK into the server's process. If your platform already injects a current Node.js SDK, the variable is all you need. Otherwise, add an SDK to the image:
 
 ```dockerfile
 FROM ghcr.io/professionalwiki/mediawiki-mcp-server:<version>
 USER root
-RUN npm install --prefix /opt/otel @opentelemetry/auto-instrumentations-node
+RUN npm install --ignore-scripts --prefix /opt/otel @opentelemetry/auto-instrumentations-node
 USER nodejs
 ENV NODE_PATH=/opt/otel/node_modules
 ENV MCP_OPENTELEMETRY=true
@@ -138,14 +138,14 @@ CMD ["node", "--require", "@opentelemetry/auto-instrumentations-node/register", 
 
 Install the SDK outside `/app`, where its dependencies conflict with the server's. Point it at your collector with the standard variables, such as `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318` and `OTEL_SERVICE_NAME=mediawiki-mcp-server`.
 
-A span records the MCP method, the tool name, the resource URI, whether the request failed, and the message of a protocol error or an unexpected exception. It does not record tool arguments, tool results or access tokens. A request whose `_meta` carries a `traceparent` joins the caller's trace. Span and attribute names are experimental and can change between releases.
+A span records the MCP method, the tool name, the resource URI and the message of an unexpected exception. It does not record tool arguments, tool results or access tokens. A failed tool call is marked as an error without its cause; look that up in the [`tool_call` log](#tool-calls). A request for an unknown tool or resource is not marked as an error. A request whose `_meta` carries a `traceparent` joins the caller's trace. Span and attribute names are experimental and can change between releases.
 
-`OTEL_NODE_ENABLED_INSTRUMENTATIONS=none` limits the trace to MCP requests. With `http` instead, or with the variable unset, it also covers the server's requests to your wikis, but:
+`OTEL_NODE_ENABLED_INSTRUMENTATIONS=none` limits the trace to MCP requests. Set it to `http,undici` to also trace the HTTP requests the server receives and sends, or leave it unset for every instrumentation in the package. Either way:
 
-- Spans record full URLs. These contain tool arguments such as page titles and, with hosted sign-in, the `code` and `state` of each sign-in callback.
-- Wikis receive the trace context, and any `baggage` the caller sent. Set `OTEL_PROPAGATORS=tracecontext` to leave the baggage out.
+- Spans record full URLs. These contain tool arguments such as page titles, the source URL of an upload with any secret in its query string that the SDK does not redact, and the `code` and `state` of sign-in callbacks.
+- Every host the server contacts, including the source of an upload, receives the trace context and any `baggage` the caller sent. Set `OTEL_PROPAGATORS=tracecontext` to leave the baggage out.
 
-Spans from about the last 5 seconds before a `SIGTERM` can be lost. Under the stdio transport, do not set `OTEL_LOG_LEVEL` to `info` or a more verbose level: the SDK then writes to stdout, which carries the MCP protocol.
+Stopping the server can lose spans from the last 5 seconds or so, spans of requests still running, and metrics from the last minute. Under the stdio transport, set `OTEL_LOG_LEVEL` only to `warn`, `error` or `none`: at any other value the SDK writes to stdout, which carries the MCP protocol.
 
 ### Tailing logs
 
