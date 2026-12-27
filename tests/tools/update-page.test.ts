@@ -136,6 +136,16 @@ function fakeFindReplaceOf(page: object) {
 	return { ...base, ctx, pageReads };
 }
 
+function replacing(
+	...replacements: [find: string, replaceWith: string][]
+): Record<string, unknown> {
+	return {
+		title: 'My Page',
+		operation: 'find-replace',
+		replacements: replacements.map(([find, replaceWith]) => ({ find, replaceWith })),
+	};
+}
+
 describe('update-page', () => {
 	describe('full-page replacement', () => {
 		it('sends text=source with nocreate and baserevid for conflict detection', async () => {
@@ -335,24 +345,6 @@ describe('update-page', () => {
 			expect(message).toContain('expected number');
 			expect(message).not.toContain('no longer creates sections');
 			expect(edits()).toHaveLength(0);
-		});
-
-		// Unknown keys are stripped by z.object rather than refused, so the old
-		// spelling cannot fail loudly here. What matters is that it never reaches
-		// the wiki as a sectiontitle parameter.
-		it('ignores a sectionTitle left over from the old spelling', async () => {
-			const { edits, ctx } = fakeEditWithOutline([]);
-
-			const result = await callTool(ctx, 'update-page', {
-				title: 'My Page',
-				source: 'body',
-				section: 2,
-				latestId: 41,
-				sectionTitle: 'History',
-			});
-
-			assertStructuredSuccess(result);
-			expect(edits()[0]).not.toHaveProperty('sectiontitle');
 		});
 
 		it('accepts a numeric section over a real MCP call', async () => {
@@ -913,12 +905,11 @@ describe('update-page find-replace', () => {
 	it('rewrites the single match and submits the whole target', async () => {
 		const { edits, ctx } = fakeFindReplace();
 
-		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1104',
-			replaceWith: 'founded in 1105',
-		});
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['founded in 1104', 'founded in 1105']),
+		);
 
 		assertStructuredSuccess(result);
 		expect(edits()[0]).toMatchObject({
@@ -933,12 +924,7 @@ describe('update-page find-replace', () => {
 	it('leaves every byte outside the match alone', async () => {
 		const { edits, ctx } = fakeFindReplace();
 
-		await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'The river runs east.',
-			replaceWith: 'The river runs west.',
-		});
+		await callTool(ctx, 'update-page', replacing(['The river runs east.', 'The river runs west.']));
 
 		const written = edits()[0].text as string;
 		expect(written).toContain('Lead text.');
@@ -949,12 +935,11 @@ describe('update-page find-replace', () => {
 	it('refuses when find matches nothing, and says where to copy it from', async () => {
 		const { edits, ctx } = fakeFindReplace();
 
-		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1204',
-			replaceWith: 'founded in 1105',
-		});
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['founded in 1204', 'founded in 1105']),
+		);
 
 		const envelope = assertStructuredError(result, 'invalid_input');
 		expect(envelope.message).toContain('did not appear');
@@ -967,12 +952,11 @@ describe('update-page find-replace', () => {
 	it('reports that the replacement is already present when find is gone', async () => {
 		const { ctx, edits } = fakeFindReplace();
 
-		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1105',
-			replaceWith: 'The river runs east.',
-		});
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['founded in 1105', 'The river runs east.']),
+		);
 
 		const envelope = assertStructuredError(result, 'invalid_input');
 		expect(envelope.message).toContain('already present');
@@ -984,12 +968,7 @@ describe('update-page find-replace', () => {
 	it('does not claim the edit landed when replaceWith is a short incidental match', async () => {
 		const { ctx, edits } = fakeFindReplace();
 
-		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1204',
-			replaceWith: 'e',
-		});
+		const result = await callTool(ctx, 'update-page', replacing(['founded in 1204', 'river']));
 
 		const envelope = assertStructuredError(result, 'invalid_input');
 		expect(envelope.message).toContain('did not appear');
@@ -1000,12 +979,7 @@ describe('update-page find-replace', () => {
 	it('refuses when find matches more than once, naming the count', async () => {
 		const { edits, ctx } = fakeFindReplace('a\nrepeat me\nb\nrepeat me\nc\nrepeat me\n');
 
-		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'repeat me',
-			replaceWith: 'once',
-		});
+		const result = await callTool(ctx, 'update-page', replacing(['repeat me', 'once']));
 
 		const envelope = assertStructuredError(result, 'invalid_input');
 		expect(envelope.message).toContain('3 times');
@@ -1016,11 +990,8 @@ describe('update-page find-replace', () => {
 		const { edits, ctx, pageReads } = fakeFindReplace('== History ==\nThe river runs east.\n');
 
 		await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
+			...replacing(['runs east', 'runs west']),
 			section: 1,
-			find: 'runs east',
-			replaceWith: 'runs west',
 		});
 
 		expect(pageReads()).toEqual([expect.objectContaining({ rvsection: 1 })]);
@@ -1031,12 +1002,7 @@ describe('update-page find-replace', () => {
 	it('writes replaceWith literally, including dollar sequences', async () => {
 		const { edits, ctx } = fakeFindReplace('Template call: {{foo}}\n');
 
-		await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: '{{foo}}',
-			replaceWith: '{{bar|$1=$& and $$}}',
-		});
+		await callTool(ctx, 'update-page', replacing(['{{foo}}', '{{bar|$1=$& and $$}}']));
 
 		expect(edits()[0].text).toBe('Template call: {{bar|$1=$& and $$}}\n');
 	});
@@ -1044,12 +1010,7 @@ describe('update-page find-replace', () => {
 	it('deletes the matched text when replaceWith is empty', async () => {
 		const { edits, ctx } = fakeFindReplace('keep\ndrop this line\nkeep\n');
 
-		await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'drop this line\n',
-			replaceWith: '',
-		});
+		await callTool(ctx, 'update-page', replacing(['drop this line\n', '']));
 
 		expect(edits()[0].text).toBe('keep\nkeep\n');
 	});
@@ -1059,12 +1020,11 @@ describe('update-page find-replace', () => {
 			error: { code: 'readapidenied', info: 'You need read permission to use this module.' },
 		});
 
-		const result = await callTool(contextOn(wiki.mwn), 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1104',
-			replaceWith: 'founded in 1105',
-		});
+		const result = await callTool(
+			contextOn(wiki.mwn),
+			'update-page',
+			replacing(['founded in 1104', 'founded in 1105']),
+		);
 
 		assertStructuredError(result, 'permission_denied', 'readapidenied');
 	});
@@ -1073,10 +1033,7 @@ describe('update-page find-replace', () => {
 		const { edits, ctx } = fakeFindReplace(PAGE, 99);
 
 		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1104',
-			replaceWith: 'founded in 1105',
+			...replacing(['founded in 1104', 'founded in 1105']),
 			latestId: 41,
 		});
 
@@ -1096,11 +1053,8 @@ describe('update-page find-replace', () => {
 		const { ctx } = base;
 
 		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
+			...replacing(['anything', 'x']),
 			section: 9,
-			find: 'anything',
-			replaceWith: 'x',
 		});
 
 		const envelope = assertStructuredError(result, 'not_found');
@@ -1115,12 +1069,7 @@ describe('update-page find-replace', () => {
 	it('reads the title it will write to, not the page it redirects to', async () => {
 		const { ctx, pageReads } = fakeFindReplace();
 
-		await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1104',
-			replaceWith: 'founded in 1105',
-		});
+		await callTool(ctx, 'update-page', replacing(['founded in 1104', 'founded in 1105']));
 
 		expect(pageReads()).toEqual([expect.objectContaining({ redirects: false })]);
 	});
@@ -1130,12 +1079,7 @@ describe('update-page find-replace', () => {
 	it('refuses a find that overlaps itself', async () => {
 		const { edits, ctx } = fakeFindReplace('x}}\n}}\n}}y');
 
-		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: '}}\n}}',
-			replaceWith: 'ZZ',
-		});
+		const result = await callTool(ctx, 'update-page', replacing(['}}\n}}', 'ZZ']));
 
 		const envelope = assertStructuredError(result, 'invalid_input');
 		expect(envelope.message).toContain('2 times');
@@ -1146,10 +1090,7 @@ describe('update-page find-replace', () => {
 		const { edits, ctx } = fakeFindReplace();
 
 		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'founded in 1104',
-			replaceWith: 'founded in 1105',
+			...replacing(['founded in 1104', 'founded in 1105']),
 			comment: 'date correction',
 			bot: true,
 		});
@@ -1168,15 +1109,244 @@ describe('update-page find-replace', () => {
 		const ctx = { ...base.ctx, sections: { list, listInSource: vi.fn() } };
 
 		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
+			...replacing(['runs east', 'runs west']),
 			section: 1,
-			find: 'runs east',
-			replaceWith: 'runs west',
 		});
 
 		assertStructuredSuccess(result);
 		expect(list).not.toHaveBeenCalled();
+	});
+
+	it('makes every replacement in one edit, based on the revision read', async () => {
+		const { edits, ctx } = fakeFindReplace();
+
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['founded in 1104', 'founded in 1105'], ['runs east', 'runs west']),
+		);
+
+		assertStructuredSuccess(result);
+		expect(edits()).toEqual([
+			expect.objectContaining({
+				text: 'Lead text.\n\n== History ==\nThe city was founded in 1105.\n\n== Geography ==\nThe river runs west.\n',
+				baserevid: 41,
+			}),
+		]);
+	});
+
+	// Applied in turn, alpha → beta first would leave two betas for the second.
+	const chain: [string, string][] = [
+		['alpha', 'beta'],
+		['beta', 'gamma'],
+	];
+	it.each([
+		['in page order', chain],
+		['in reverse', [...chain].reverse()],
+	])('matches every find against the target as read, listed %s', async (_label, replacements) => {
+		const { edits, ctx } = fakeFindReplace('alpha beta');
+
+		await callTool(ctx, 'update-page', replacing(...replacements));
+
+		expect(edits()[0].text).toBe('beta gamma');
+	});
+
+	it('accepts matches that touch without overlapping', async () => {
+		const { edits, ctx } = fakeFindReplace('abcd');
+
+		await callTool(ctx, 'update-page', replacing(['ab', 'X'], ['cd', 'Y']));
+
+		expect(edits()[0].text).toBe('XY');
+	});
+
+	it('writes nothing when one of the replacements matches nothing', async () => {
+		const { edits, ctx } = fakeFindReplace();
+
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['founded in 1104', 'founded in 1105'], ['runs north', 'runs west']),
+		);
+
+		const envelope = assertStructuredError(result, 'invalid_input');
+		expect(envelope.message).toContain('replacements[1].find did not appear');
+		expect(edits()).toHaveLength(0);
+	});
+
+	it('names every replacement that fails, and why', async () => {
+		const { ctx } = fakeFindReplace('one two two three');
+
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['four', '4'], ['one', '1'], ['two', '2'], ['three', '3'], ['hree', 'x']),
+		);
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).toContain('replacements[0].find did not appear');
+		expect(message).toContain('replacements[2].find appears 2 times');
+		expect(message).toContain('overlapping');
+		expect(message).not.toContain('replacements[1]');
+	});
+
+	it.each([
+		['partly', 'founded in 1104', '1104.'],
+		['one inside the other', 'founded in 1104', '1104'],
+		['exactly', 'founded in 1104', 'founded in 1104'],
+	])('refuses two replacements whose matches overlap %s', async (_label, first, second) => {
+		const { edits, ctx } = fakeFindReplace();
+
+		const result = await callTool(ctx, 'update-page', replacing([first, 'a'], [second, 'b']));
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).toContain('overlapping');
+		expect(message).toContain('replacements[0]');
+		expect(message).toContain('replacements[1]');
+		expect(edits()).toHaveLength(0);
+	});
+
+	it('refuses overlapping matches listed inner first, with another replacement between', async () => {
+		const { edits, ctx } = fakeFindReplace();
+
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['1104', 'b'], ['runs east', 'runs west'], ['founded in 1104', 'a']),
+		);
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).toContain('overlapping');
+		expect(message).toContain('replacements[0]');
+		expect(message).toContain('replacements[2]');
+		expect(message).not.toContain('replacements[1]');
+		expect(edits()).toHaveLength(0);
+	});
+
+	// A resend whose first attempt landed looks like a list of bad finds, so each
+	// says whether its replaceWith is already there.
+	it('reports which replacements are already present', async () => {
+		const { ctx } = fakeFindReplace();
+
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['runs north', 'runs nowhere'], ['founded in 1204', 'founded in 1104']),
+		);
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).not.toContain('replacements[0].find did not appear, but');
+		expect(message).toContain(
+			'replacements[1].find did not appear, but its replaceWith is already present',
+		);
+	});
+
+	// Here the replaceWith of the mistyped find is the text the next one rewrites.
+	it('does not claim a replacement landed while another find still matches', async () => {
+		const { ctx } = fakeFindReplace('City founded in 1103. Castle founded in 1104.');
+
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(['founded in 1130', 'founded in 1104'], ['founded in 1104', 'founded in 1105']),
+		);
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).toContain('replacements[0].find did not appear');
+		expect(message).not.toContain('already present');
+	});
+
+	it('refuses replacements outside find-replace', async () => {
+		const { edits, ctx } = fakeEdit();
+
+		const result = await callTool(ctx, 'update-page', {
+			...replacing(['runs east', 'runs west']),
+			operation: 'append',
+			source: '\n* row',
+		});
+
+		const envelope = assertStructuredError(result, 'invalid_input');
+		expect(envelope.message).toContain('replacements');
+		expect(edits()).toHaveLength(0);
+	});
+
+	it('reports a find that appears more than 1000 times as 1000 or more', async () => {
+		const { ctx } = fakeFindReplace('x '.repeat(1001));
+
+		const result = await callTool(ctx, 'update-page', replacing(['x', 'y']));
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).toContain('appears 1000 or more times');
+	});
+
+	it('suggests omitting section when a find does not appear in it', async () => {
+		const { ctx } = fakeFindReplace('== History ==\nThe river runs east.\n');
+
+		const result = await callTool(ctx, 'update-page', {
+			...replacing(['runs east', 'runs west'], ['founded in 1104', 'founded in 1105']),
+			section: 1,
+		});
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).toContain('omit section');
+	});
+
+	it('suggests setting section when a find appears more than once in the page', async () => {
+		const { ctx } = fakeFindReplace('== A ==\nsame\n== B ==\nsame\n');
+
+		const result = await callTool(ctx, 'update-page', replacing(['same', 'other']));
+
+		const { message } = assertStructuredError(result, 'invalid_input');
+		expect(message).toContain('set section');
+		expect(message).not.toContain('omit section');
+	});
+
+	it.each([
+		['without a section', {}],
+		['with a section', { section: 2 }],
+	])('points replacements sent without operation at find-replace, %s', async (_label, scope) => {
+		const { edits, ctx } = fakeEdit();
+
+		const result = await callTool(ctx, 'update-page', {
+			title: 'My Page',
+			replacements: [{ find: 'runs east', replaceWith: 'runs west' }],
+			...scope,
+		});
+
+		const envelope = assertStructuredError(result, 'invalid_input');
+		expect(envelope.message).toContain("operation 'find-replace'");
+		expect(edits()).toHaveLength(0);
+	});
+
+	it('refuses an empty find', async () => {
+		const { edits, ctx } = fakeFindReplace();
+
+		const result = await callTool(ctx, 'update-page', replacing(['', 'x']));
+
+		expect(assertRefusedArgument(result)).toContain('find');
+		expect(edits()).toHaveLength(0);
+	});
+
+	it('refuses an empty list of replacements', async () => {
+		const { edits, ctx } = fakeFindReplace();
+
+		const result = await callTool(ctx, 'update-page', replacing());
+
+		expect(assertRefusedArgument(result)).toContain('replacements');
+		expect(edits()).toHaveLength(0);
+	});
+
+	it('refuses more than 100 replacements in one call', async () => {
+		const finds = Array.from({ length: 101 }, (_, n) => `<ref>${n}</ref>`);
+		const { edits, ctx } = fakeFindReplace(finds.join('\n'));
+
+		const result = await callTool(
+			ctx,
+			'update-page',
+			replacing(...finds.map((find): [string, string] => [find, '{{ref}}'])),
+		);
+
+		expect(assertRefusedArgument(result)).toContain('replacements');
+		expect(edits()).toHaveLength(0);
 	});
 });
 
@@ -1256,16 +1426,16 @@ describe('update-page operation', () => {
 		expect(edits()).toHaveLength(0);
 	});
 
-	it('refuses find-replace without find', async () => {
+	it('refuses find-replace without replacements', async () => {
 		const { edits, ctx } = fakeEdit();
 
 		const result = await callTool(ctx, 'update-page', {
 			title: 'My Page',
 			operation: 'find-replace',
-			replaceWith: 'x',
 		});
 
-		assertStructuredError(result, 'invalid_input');
+		const envelope = assertStructuredError(result, 'invalid_input');
+		expect(envelope.message).toContain('needs replacements');
 		expect(edits()).toHaveLength(0);
 	});
 
@@ -1273,10 +1443,7 @@ describe('update-page operation', () => {
 		const { edits, ctx } = fakeEdit();
 
 		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
-			find: 'a',
-			replaceWith: 'b',
+			...replacing(['a', 'b']),
 			source: 'whole page',
 		});
 
@@ -1381,11 +1548,8 @@ describe('update-page section base revision', () => {
 		const { edits, ctx } = fakeFindReplace();
 
 		const result = await callTool(ctx, 'update-page', {
-			title: 'My Page',
-			operation: 'find-replace',
+			...replacing(['founded in 1104', 'founded in 1105']),
 			section: 1,
-			find: 'founded in 1104',
-			replaceWith: 'founded in 1105',
 		});
 
 		assertStructuredSuccess(result);

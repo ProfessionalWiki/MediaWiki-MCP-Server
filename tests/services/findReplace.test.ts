@@ -13,7 +13,7 @@ async function refusal(page: object, find: string, replaceWith: string): Promise
 	const mwn = { request: vi.fn().mockResolvedValue({ query: { pages: [page] } }) };
 	const splice = await findReplaceSplice(
 		{ title: 'My Page' },
-		{ find, replaceWith },
+		[{ find, replaceWith }],
 		new ResponseFormatter(),
 		mwn as never,
 	);
