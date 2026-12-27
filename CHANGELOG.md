@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - A `find-replace` whose `find` appears very many times on a large page no longer blocks the server, and every
   request to it, for seconds or minutes.
+- An `MCP_ALLOWED_HOSTS` entry matches regardless of case. One with a capital letter used to match nothing, so every
+  request got a 403.
 
 ## [0.27.0] - 2026-12-22
 
