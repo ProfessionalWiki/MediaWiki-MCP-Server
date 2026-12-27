@@ -35,14 +35,17 @@ export function isWikiScoped(tool: { wikiScoped?: boolean }): boolean {
 // parameter is narrowed to avoid the generic-variance issues of `Tool<...>`.
 //
 // Descriptors declare `inputSchema` as a raw shape, but `registerTool` takes a
-// Standard Schema object, so the `z.object()` wrap happens here — the one place
-// every tool's shape passes through on its way to registration.
+// Standard Schema object, so the `z.strictObject()` wrap happens here — the one
+// place every tool's shape passes through on its way to registration. Strict,
+// because a caller that sends an argument expects it to do something: refusing
+// it by name lets the caller correct the call, where ignoring it hides the
+// mistake.
 export function buildToolInputSchema(tool: {
 	readonly inputSchema: ZodRawShape;
 	readonly wikiScoped?: boolean;
 }): z.ZodObject<ZodRawShape> {
 	if (!isWikiScoped(tool)) {
-		return z.object(tool.inputSchema);
+		return z.strictObject(tool.inputSchema);
 	}
-	return z.object({ ...tool.inputSchema, wiki: wikiArgSchema });
+	return z.strictObject({ ...tool.inputSchema, wiki: wikiArgSchema });
 }

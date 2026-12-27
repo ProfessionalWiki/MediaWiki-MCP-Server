@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Every tool refuses an argument it does not declare, naming it, instead of ignoring it.
+- `update-page`'s `find-replace` takes `replacements`, a list of `find` and `replaceWith` pairs, instead of top-level
+  `find` and `replaceWith`.
+
+### Added
+
+- `update-page`'s `find-replace` makes up to 100 replacements in one revision. Each `find` is matched against the text
+  as it was before any of them, so their order does not matter. If any matches nothing, matches more than one place or
+  overlaps another's match, nothing is written, and the refusal names each that failed.
+
+### Fixed
+
+- A `find-replace` whose `find` appears very many times on a large page no longer blocks the server, and every
+  request to it, for seconds or minutes.
+
 ## [0.27.0] - 2026-12-22
 
 ### Added

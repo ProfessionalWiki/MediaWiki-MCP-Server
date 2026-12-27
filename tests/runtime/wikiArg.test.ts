@@ -37,4 +37,17 @@ describe('buildToolInputSchema', () => {
 	it('leaves a non-wiki-scoped tool schema untouched', () => {
 		expect(buildToolInputSchema(addWiki).shape).not.toHaveProperty('wiki');
 	});
+	it('refuses an argument a wiki-scoped tool does not declare', () => {
+		const parsed = buildToolInputSchema(getPage).safeParse({ title: 'Main Page', limit: 5 });
+
+		expect(parsed.error?.issues).toEqual([expect.objectContaining({ keys: ['limit'] })]);
+	});
+	it('refuses wiki on a tool that is not wiki-scoped', () => {
+		const parsed = buildToolInputSchema(addWiki).safeParse({
+			wikiUrl: 'https://example.org',
+			wiki: 'example.org',
+		});
+
+		expect(parsed.error?.issues).toEqual([expect.objectContaining({ keys: ['wiki'] })]);
+	});
 });
