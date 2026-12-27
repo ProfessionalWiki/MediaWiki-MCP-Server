@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Client } from '@modelcontextprotocol/client';
-import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { INVALID_SPAN_CONTEXT, trace, type Tracer } from '@opentelemetry/api';
-import { createServer } from '../src/server.ts';
+import { callTool } from './helpers/callTool.ts';
 import { fakeContext } from './helpers/fakeContext.ts';
 
 /** Stands in for the OpenTelemetry SDK an operator loads, noting the name of each span. */
@@ -19,18 +17,6 @@ function registerSpanRecorder(): string[] {
 	return spanNames;
 }
 
-async function callListWikis(): Promise<void> {
-	const server = await createServer(fakeContext());
-	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-	const client = new Client({ name: 'telemetry-test', version: '0.0.0' });
-	await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
-	try {
-		await client.callTool({ name: 'list-wikis', arguments: {} });
-	} finally {
-		await client.close();
-	}
-}
-
 describe('MCP_OPENTELEMETRY', () => {
 	afterEach(() => {
 		trace.disable();
@@ -41,17 +27,20 @@ describe('MCP_OPENTELEMETRY', () => {
 		vi.stubEnv('MCP_OPENTELEMETRY', 'true');
 		const spanNames = registerSpanRecorder();
 
-		await callListWikis();
+		await callTool(fakeContext(), 'list-wikis', {});
 
 		expect(spanNames).toContain('tools/call list-wikis');
 	});
 
-	it('records nothing when unset, even with an OpenTelemetry SDK loaded', async () => {
-		vi.stubEnv('MCP_OPENTELEMETRY', undefined);
-		const spanNames = registerSpanRecorder();
+	it.each([undefined, 'false'])(
+		'records nothing when set to %s, even with an OpenTelemetry SDK loaded',
+		async (value) => {
+			vi.stubEnv('MCP_OPENTELEMETRY', value);
+			const spanNames = registerSpanRecorder();
 
-		await callListWikis();
+			await callTool(fakeContext(), 'list-wikis', {});
 
-		expect(spanNames).toEqual([]);
-	});
+			expect(spanNames).toEqual([]);
+		},
+	);
 });
