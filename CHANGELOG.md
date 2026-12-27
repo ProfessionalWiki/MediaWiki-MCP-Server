@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - `MCP_OPENTELEMETRY=true` records MCP requests as OpenTelemetry spans and a duration histogram, once you load an
   OpenTelemetry SDK into the server's process. Off by default. See [OpenTelemetry](docs/operations.md#opentelemetry).
 
+### Changed
+
+- Over HTTP, a request whose id, tool name or resource URI is longer than 1024 characters is refused with a 400.
+
 ### Fixed
 
 - A `find-replace` whose `find` appears very many times on a large page no longer blocks the server, and every
