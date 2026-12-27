@@ -97,6 +97,11 @@ describe('host validation (scoped to /mcp)', () => {
 		expect(res.status).toBe(200);
 	});
 
+	it('accepts configured Host when the allowlist entry has capital letters', async () => {
+		const res = await postWithHost(appBoundTo('0.0.0.0', ['Wiki.Example.org']), 'wiki.example.org');
+		expect(res.status).toBe(200);
+	});
+
 	it('rejects unlisted Host when explicit allowlist is set', async () => {
 		const res = await postWithHost(appBoundTo('0.0.0.0', ['wiki.example.org']), 'other.example');
 		expect(res.status).toBe(403);

@@ -295,7 +295,7 @@ A listed host skips only the public-address check, and is trusted for every outb
 
 ### Host and Origin matching
 
-`MCP_ALLOWED_HOSTS` takes bare lowercase hostnames, such as `wiki.example.org`. An entry with a scheme or a port, such as `https://wiki.example.org` or `wiki.example.org:8443`, matches nothing, so every request gets a 403. Unset on a localhost bind, it allows `localhost`, `127.0.0.1` and `[::1]`; unset on any other bind, the check is off and the server logs a warning.
+`MCP_ALLOWED_HOSTS` takes bare hostnames, such as `wiki.example.org`, in any case. An entry with a scheme or a port, such as `https://wiki.example.org` or `wiki.example.org:8443`, matches nothing, so every request gets a 403. Unset on a localhost bind, it allows `localhost`, `127.0.0.1` and `[::1]`; unset on any other bind, the check is off and the server logs a warning.
 
 `MCP_ALLOWED_ORIGINS` compares only the hostname, ignoring scheme and port, so `https://wiki.example.org` also admits `http://wiki.example.org` and `https://wiki.example.org:8443`; enforce a single scheme or port at your reverse proxy. Each of these entries is read as the same host:
 
