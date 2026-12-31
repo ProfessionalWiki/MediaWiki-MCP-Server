@@ -69,25 +69,31 @@ describe('judgeConformanceReport', () => {
 			checks: [
 				...passingChecks(34),
 				unrunCheck('modern-undeclared-capability-error'),
-				unrunCheck('modern-subscription-graceful-close'),
+				unrunCheck('modern-server-requests-use-mrtr'),
 			],
 		});
 
 		expect(judgeConformanceReport(report)).toEqual([]);
 	});
 
-	it('accepts the checks a 5.x suite cannot run without probes this server cannot offer', () => {
-		const report = modernReport({
-			passed: false,
-			outcome: 'incomplete',
-			checks: [
-				...passingChecks(34),
-				unrunCheck('modern-tool-output-schema-conformant'),
-				unrunCheck('modern-logs-require-log-level'),
-			],
-		});
+	it.each([
+		'modern-input-requests-known-kinds',
+		'progress-values-increase',
+		'logging-capability-declared',
+	])('accepts %s, which needs a protocol feature no tool uses', (id) => {
+		const report = modernReport({ checks: [...passingChecks(35), unrunCheck(id)] });
 
 		expect(judgeConformanceReport(report)).toEqual([]);
+	});
+
+	it('rejects a run that could not check for a missing Mcp-Name header', () => {
+		const report = modernReport({
+			checks: [...passingChecks(35), unrunCheck('modern-missing-name-header-status')],
+		});
+
+		expect(judgeConformanceReport(report)).toEqual([
+			expect.stringContaining('modern-missing-name-header-status'),
+		]);
 	});
 
 	it('accepts an unrunnable check the profile leaves unscored', () => {

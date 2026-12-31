@@ -20,29 +20,33 @@ const PORT = Number(process.env.PORT) || 3117;
 const SERVER_URL = `http://127.0.0.1:${PORT}/mcp`;
 const STARTUP_TIMEOUT_MS = 15000;
 
+// A tool the suite may call for real: it needs no arguments, changes nothing
+// and is offered over HTTP for the single wiki configured here.
+const SAFE_TOOL = 'whoami';
+
 // None of these checks can run against this server, and none is a gap to
-// close. modern-undeclared-capability-error needs a tool that asks the caller
-// for input, so that it can prove the server rejects a client which never
-// declared that capability; this server has no such tool, and the check
-// bails before it contacts the server at all. modern-subscription-graceful-close
-// waits for the completion result a server sends when it tears a subscription
-// down, which this server does send on shutdown, but the check only aborts
-// its own end of the stream and so can never observe one.
-// modern-tool-output-schema-conformant validates structuredContent against a
-// tool's declared outputSchema, and no tool declares one.
-// modern-logs-require-log-level needs a tool known to emit log notifications,
-// so that silence proves the opt-in gate; this server sends none and does not
-// advertise the logging capability.
+// close: each needs a tool that uses a protocol feature this server does not
+// use. Remove a group when a tool starts using its feature, and name that tool
+// to the suite instead.
 const TOLERATED_UNRUN_CHECKS = [
+	// Needs a tool that asks the caller for input. Optional in the protocol.
 	'modern-undeclared-capability-error',
-	'modern-subscription-graceful-close',
-	'modern-tool-output-schema-conformant',
+	'modern-input-requests-known-kinds',
+	'modern-server-requests-use-mrtr',
+	'modern-input-request-keys-unique',
+	// Needs a tool that reports progress. Optional in the protocol.
+	'progress-values-increase',
+	'progress-token-from-active-request',
+	'progress-only-while-in-progress',
+	// Needs a tool that sends log notifications. Deprecated since 2026-07-28.
+	'logging-capability-declared',
 	'modern-logs-require-log-level',
+	'modern-stream-notifications-relate-to-request',
 ];
 
 // A run that selected next to nothing establishes nothing, and the suite
 // reports exactly that as an incomplete run with an empty check list. Real
-// runs select 31 checks against a 2025-era suite and 36 against a 2026-era one.
+// runs select 31 checks against a 2025-era suite and 84 against a 2026-era one.
 const MIN_SELECTED_CHECKS = 20;
 
 function runDoctor() {
@@ -171,6 +175,8 @@ async function runConformance() {
 				SERVER_URL,
 				'--protocol-version',
 				PROTOCOL_VERSION,
+				'--fixture-tool',
+				SAFE_TOOL,
 				'--no-telemetry',
 			],
 			{ encoding: 'utf8' },
