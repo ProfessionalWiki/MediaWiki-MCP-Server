@@ -50,6 +50,7 @@ describe('classifyError', () => {
 			['baddatatype', 'invalid_input'],
 			['paramempty', 'invalid_input'],
 			['badtags', 'invalid_input'],
+			['baduser', 'invalid_input'],
 			['selfmove', 'invalid_input'],
 			['immobilenamespace', 'invalid_input'],
 			['nonfilenamespace', 'invalid_input'],
