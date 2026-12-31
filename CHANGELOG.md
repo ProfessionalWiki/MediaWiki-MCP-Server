@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   request to it, for seconds or minutes.
 - An `MCP_ALLOWED_HOSTS` entry matches regardless of case. One with a capital letter used to match nothing, so every
   request got a 403.
+- `get-recent-changes` reports a `user` or `excludeUser` the wiki rejects, such as an IP range, as `invalid_input`
+  instead of `upstream_failure`.
 
 ## [0.27.0] - 2026-12-22
 
