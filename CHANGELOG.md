@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-31
+
 ### Breaking changes
 
 - Every tool refuses an argument it does not declare, naming it, instead of ignoring it.
@@ -596,7 +598,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - Smithery integration.
 
-[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/ProfessionalWiki/MediaWiki-MCP-Server/compare/v0.24.0...v0.25.0
