@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Request, RequestHandler, Response } from 'express';
-import type { McpHttpHandler } from '@modelcontextprotocol/server';
+import { ProtocolErrorCode, type McpHttpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { AuthPolicy } from '../runtime/authShape.ts';
 import type { Metrics } from '../runtime/metrics.ts';
@@ -152,6 +152,21 @@ function toolsCallCost(body: unknown): number {
 	return isToolsCallMessage(body) ? 1 : 0;
 }
 
+// OpenTelemetry keeps these in memory until it exports the span, so an anonymous
+// caller could exhaust the server's memory with long ones.
+const MAX_IDENTIFIER_LENGTH = 1024;
+
+function hasOverlongIdentifier(body: unknown): boolean {
+	const messages: unknown[] = Array.isArray(body) ? body : [body];
+	return messages.some((message) => {
+		const { id, params } = (message ?? {}) as { id?: unknown; params?: unknown };
+		const { name, uri } = (params ?? {}) as { name?: unknown; uri?: unknown };
+		return [id, name, uri].some(
+			(value) => typeof value === 'string' && value.length > MAX_IDENTIFIER_LENGTH,
+		);
+	});
+}
+
 export interface McpRouteOptions {
 	auth: AuthPolicy;
 	wikiRegistry?: WikiRegistry;
@@ -260,6 +275,19 @@ export function createMcpRouteHandler(
 			} else {
 				emit401Challenge(req, res, auth.hostedProxy !== null);
 			}
+			return;
+		}
+
+		if (hasOverlongIdentifier(req.body)) {
+			sendJsonRpcError(
+				res,
+				400,
+				{
+					code: ProtocolErrorCode.InvalidRequest,
+					message: `Request id, name and uri are limited to ${MAX_IDENTIFIER_LENGTH} characters.`,
+				},
+				echoableRequestId(req.body),
+			);
 			return;
 		}
 

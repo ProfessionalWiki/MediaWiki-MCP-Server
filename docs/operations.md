@@ -1,6 +1,6 @@
 # Operations
 
-Day-2 operational concerns for the MediaWiki MCP Server: structured logging, health and readiness probes, Prometheus metrics, log tailing, and graceful shutdown.
+Day-2 operational concerns for the MediaWiki MCP Server: structured logging, health and readiness probes, Prometheus metrics, OpenTelemetry traces, log tailing, and graceful shutdown.
 
 ## Observability
 
@@ -120,6 +120,32 @@ Exposed series:
 The endpoint is **unauthenticated**. Restrict reverse-proxy access to your scrape network only — most Kubernetes-style deployments expose `/metrics` on a separate port or path that isn't routable from the public ingress.
 
 Cardinality for `mcp_tool_calls_total` scales as `tools × wikis × outcomes` — low thousands of series in a typical deployment, comfortably within Prometheus ingest budgets. With `allowWikiManagement` enabled, treat the `wiki` label set as monotonically growing: `remove-wiki` does not retract values already exported in past samples.
+
+### OpenTelemetry
+
+Set `MCP_OPENTELEMETRY=true` to record each MCP request the server handles as an OpenTelemetry span and in the `mcp.server.operation.duration` histogram. Nothing is recorded until you load an OpenTelemetry SDK into the server's process. If your platform already injects a current Node.js SDK, the variable is all you need. Otherwise, add an SDK to the image:
+
+```dockerfile
+FROM ghcr.io/professionalwiki/mediawiki-mcp-server:<version>
+USER root
+RUN npm install --ignore-scripts --prefix /opt/otel @opentelemetry/auto-instrumentations-node
+USER nodejs
+ENV NODE_PATH=/opt/otel/node_modules
+ENV MCP_OPENTELEMETRY=true
+ENV OTEL_NODE_ENABLED_INSTRUMENTATIONS=none
+CMD ["node", "--require", "@opentelemetry/auto-instrumentations-node/register", "dist/index.js"]
+```
+
+Install the SDK outside `/app`, where its dependencies conflict with the server's. Point it at your collector with the standard variables, such as `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318` and `OTEL_SERVICE_NAME=mediawiki-mcp-server`.
+
+A span records the MCP method, the tool name, the resource URI and the message of an unexpected exception. It does not record tool arguments, tool results or access tokens. A failed tool call is marked as an error without its cause; look that up in the [`tool_call` log](#tool-calls). A request for an unknown tool or resource is not marked as an error. A request whose `_meta` carries a `traceparent` joins the caller's trace. Span and attribute names are experimental and can change between releases.
+
+`OTEL_NODE_ENABLED_INSTRUMENTATIONS=none` limits the trace to MCP requests. Set it to `http,undici` to also trace the HTTP requests the server receives and sends, or leave it unset for every instrumentation in the package. Either way:
+
+- Spans record full URLs. These contain tool arguments such as page titles, the source URL of an upload with any secret in its query string that the SDK does not redact, and the `code` and `state` of sign-in callbacks.
+- Every host the server contacts, including the source of an upload, receives the trace context and any `baggage` the caller sent. Set `OTEL_PROPAGATORS=tracecontext` to leave the baggage out.
+
+Stopping the server can lose spans from the last 5 seconds or so, spans of requests still running, and metrics from the last minute. Under the stdio transport, set `OTEL_LOG_LEVEL` only to `warn`, `error` or `none`: at any other value the SDK writes to stdout, which carries the MCP protocol.
 
 ### Tailing logs
 

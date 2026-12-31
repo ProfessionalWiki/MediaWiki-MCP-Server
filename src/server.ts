@@ -79,6 +79,9 @@ export const createServer = async (
 				},
 			},
 			instructions,
+			// Records only once the operator's process has registered an
+			// OpenTelemetry SDK; this server registers none.
+			openTelemetry: process.env.MCP_OPENTELEMETRY === 'true',
 			cacheHints: {
 				'tools/list': CACHE_HINT,
 				'resources/list': CACHE_HINT,

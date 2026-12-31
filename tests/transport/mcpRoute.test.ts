@@ -122,6 +122,42 @@ describe('era routing on /mcp', () => {
 	});
 });
 
+describe('overlong identifiers on /mcp', () => {
+	const overlong = 'a'.repeat(1025);
+	const readResource = {
+		jsonrpc: '2.0',
+		id: 1,
+		method: 'resources/read',
+		params: { uri: overlong },
+	};
+
+	function post(body: object) {
+		return request(buildEraApp())
+			.post('/mcp')
+			.set('Accept', 'application/json, text/event-stream')
+			.send(body);
+	}
+
+	it.each([
+		['request id', { jsonrpc: '2.0', id: overlong, method: 'ping' }],
+		['tool name', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: overlong } }],
+		['resource URI', readResource],
+		['resource URI in a batch', [{ jsonrpc: '2.0', id: 1, method: 'ping' }, readResource]],
+	])('refuses an overlong %s', async (_what, body) => {
+		expect((await post(body)).status).toBe(400);
+	});
+
+	it('names the refused request in the error', async () => {
+		expect((await post({ ...readResource, id: 7 })).body.id).toBe(7);
+	});
+
+	it('serves a request whose other parameters are long', async () => {
+		const res = await post({ jsonrpc: '2.0', id: 1, method: 'ping', params: { text: overlong } });
+
+		expect(res.status).toBe(200);
+	});
+});
+
 describe('bearer threading through the route', () => {
 	function oauthRegistry(): WikiRegistry {
 		return {

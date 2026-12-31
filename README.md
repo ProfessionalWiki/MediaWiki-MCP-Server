@@ -154,6 +154,7 @@ The variables below are relevant to any setup. Variables that only apply when se
 | `CONFIG` | Path to your configuration file | `config.json` |
 | `MCP_TRANSPORT` | Type of MCP server transport (`stdio` or `http`) | `stdio` |
 | `MCP_LOG_LEVEL` | Minimum severity for logger output. One of `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert`, `emergency`, or `silent`. | `debug` |
+| `MCP_OPENTELEMETRY` | Set to `true` to record MCP requests as OpenTelemetry spans. Needs an OpenTelemetry SDK loaded into the server's process; see [docs/operations.md — OpenTelemetry](docs/operations.md#opentelemetry). | `unset` |
 | `MCP_CONTENT_MAX_BYTES` | Byte cap for the content bodies and result blocks tools return (wikitext, rendered HTML, diffs, original text files, statement and row listings), applied once per response. Tune to the target LLM client's tool-response budget. | `75000` |
 | `MCP_FILE_DATA_MAX_BYTES` | Hard cap on the base64-encoded size of a `get-file-data` rendition. A transport/safety backstop; tune the actual size per call with the tool's `width`. Over-cap renditions error rather than truncate. | `1000000` |
 | `MCP_UPLOAD_MAX_BYTES` | Memory cap on the server-side fetch used by `upload-file-from-url` / `update-file-from-url`. Files larger than this are handed to the wiki's own copy-upload instead of being buffered by the server. Guards this server's memory, not the wiki's `$wgMaxUploadSize`. | `104857600` |

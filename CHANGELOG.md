@@ -17,6 +17,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 - `update-page`'s `find-replace` makes up to 100 replacements in one revision. Each `find` is matched against the text
   as it was before any of them, so their order does not matter. If any matches nothing, matches more than one place or
   overlaps another's match, nothing is written, and the refusal names each that failed.
+- `MCP_OPENTELEMETRY=true` records MCP requests as OpenTelemetry spans and a duration histogram, once you load an
+  OpenTelemetry SDK into the server's process. Off by default. See [OpenTelemetry](docs/operations.md#opentelemetry).
+
+### Changed
+
+- Over HTTP, a request whose id, tool name or resource URI is longer than 1024 characters is refused with a 400.
 
 ### Fixed
 
